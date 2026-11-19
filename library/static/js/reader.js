@@ -110,13 +110,18 @@ function layoutPaginatedChapter() {
     const maxW = Math.round(capped + spare * (1 - scale));
     document.documentElement.style.setProperty('--reader-max-w', maxW + 'px');
 
-    // Reading clientWidth flushes layout with the new max-width applied.
-    const w = reader.clientWidth;
+    // Measuring flushes layout with the new max-width applied. The true width,
+    // not clientWidth: phones' widths are fractional (411.43px), and a column
+    // a fraction narrower than the step drifts a little each page until a
+    // letter is cut at the edge. So the columns are whole pixels and the
+    // chapter exactly as wide as the page or spread they make.
+    const w = reader.getBoundingClientRect().width;
     const h = reader.clientHeight;
     if (w <= 0 || h <= 0) return;
 
-    const colW = (w - (spreadCount - 1) * PAGE_GAP) / spreadCount;
+    const colW = Math.floor((w - (spreadCount - 1) * PAGE_GAP) / spreadCount);
     document.documentElement.style.setProperty('--col-w', colW + 'px');
+    document.documentElement.style.setProperty('--page-area-w', (spreadCount * colW + (spreadCount - 1) * PAGE_GAP) + 'px');
     document.documentElement.style.setProperty('--col-gap', PAGE_GAP + 'px');
     document.documentElement.style.setProperty('--page-h', h + 'px');
 

@@ -609,6 +609,9 @@ html.paginated, html.paginated body {
        here, or page turns step by the wrong width. */
     max-width: none;
     margin: 0;
+    /* Whole pixels, set by layoutPaginatedChapter, so the columns are exactly
+       --col-w wide and a page turn moves by exactly a page. */
+    width: var(--page-area-w, auto);
     height: 100%;
     column-width: var(--col-w);
     column-gap: var(--col-gap, 40px);
