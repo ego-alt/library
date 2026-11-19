@@ -1270,9 +1270,21 @@ function scheduleBarHide() {
         applyChrome(false);
     }, BAR_IDLE_MS);
 }
-let _barWasVisible = false;   // at the last press: a tap in the middle shows the bar only if it was away
+
+// Each press, as things stood before anything reacted to it. A tap in the
+// middle shows the bar only if it was away. A press that closes something
+// open (the Aa panel, a note, the contents, Ask, the shortcuts, a selection)
+// does only that: it doesn't also turn the page or bring the bar back.
+let _barWasVisible = false, _dismissing = false;
 window.addEventListener('pointerdown', (e) => {
     _barWasVisible = isChromeVisible();
+    _dismissing = !e.target.closest(CHROME_SELECTOR) && Boolean(
+        document.getElementById('reader-settings')?.hidden === false
+        || _noteEl
+        || document.getElementById('toc-menu')?.classList.contains('visible')
+        || document.querySelector('.search-overlay')?.classList.contains('active')
+        || document.querySelector('.shortcut-help')
+        || window.getSelection().toString().trim());
     if (!_barWasVisible) return;
     if (e.target.closest('.top-controls, .reader-settings, .toc-menu')) scheduleBarHide();
     else setTimeout(() => applyChrome(false));   // after an open Aa panel has closed and unpinned it
@@ -1429,20 +1441,6 @@ const CHROME_SELECTOR =
     '.selection-menu, .search-overlay, .temp-highlight, .note-popover, .back-pill, .reader-settings, ' +
     '.finish-offer, .shortcut-help, .read-aloud';
 
-// A tap or click that closes something open (the Aa panel, a note, the
-// contents, Ask, the shortcuts, a selection) does only that: it doesn't also
-// turn the page or show or hide the bar. Asked before anything closes.
-let _dismissing = false;
-window.addEventListener('pointerdown', (e) => {
-    _dismissing = !e.target.closest(CHROME_SELECTOR) && Boolean(
-        document.getElementById('reader-settings')?.hidden === false
-        || _noteEl
-        || document.getElementById('toc-menu')?.classList.contains('visible')
-        || document.querySelector('.search-overlay')?.classList.contains('active')
-        || document.querySelector('.shortcut-help')
-        || window.getSelection().toString().trim());
-}, true);
-
 // Click left third of the reader to go back a page, right third forward.
 // Middle third is a no-op so text selection still works freely.
 document.addEventListener('click', (e) => {
@@ -1483,13 +1481,13 @@ document.addEventListener('touchend', (e) => {
     if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
     if (window.getSelection().toString().trim()) return;
     // Paginated only: in scroll mode a slightly diagonal scroll would jump a
-    // whole section. The bottom bar's buttons change section there.
+    // whole section.
     if (!isPaginated()) return;
     // Pull the page across as in a book: leftwards onwards, or rightwards in a vertical one.
     if ((dx < 0) !== isVertical()) nextPage(); else prevPage();
 }, {passive: true});
 
-// <== BARS: hide on scroll down, show near the top, tap to toggle ==>
+// <== THE BAR: away on scrolling down, back with a tap in the middle ==>
 let _lastScrollY = window.scrollY;
 window.addEventListener('scroll', () => {
     const y = window.scrollY;
@@ -1498,10 +1496,8 @@ window.addEventListener('scroll', () => {
     _lastScrollY = y;
 }, {passive: true});
 
-// A clean tap shows the bar (no hover on phones to summon it back); any press
-// outside the bar already put it away.
-// In paginated mode the side zones stay page-turn only, and toggling
-// relayouts, since the bars' reserved padding shapes the page.
+// A clean tap in the middle shows the bar (no hover on phones to summon it
+// back); the sides of a page turn it.
 const TAP_MAX_PX = 10, TAP_MAX_MS = 350;
 let _tapStart = null;
 document.addEventListener('touchstart', (e) => {
@@ -1523,6 +1519,7 @@ document.addEventListener('touchend', (e) => {
     // would otherwise select the word tapped (Touch to Search), and with a word
     // selected the next tap couldn't hide the bars. So the tap is cancelled and
     // its click sent here instead, for page turns and closing what's open.
+    // (Hiding the bar happened at the press.)
     e.preventDefault();
     e.target.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window, clientX: touch.clientX, clientY: touch.clientY}));
     if (_dismissing) return;
