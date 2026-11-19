@@ -1471,15 +1471,23 @@ document.addEventListener('touchend', (e) => {
         Math.abs(touch.clientY - start.y) > TAP_MAX_PX ||
         e.timeStamp - start.t > TAP_MAX_MS) return;
     if (e.target.closest(CHROME_SELECTOR)) return;
-    // A tap that dismisses something open shouldn't also toggle the bars.
-    if (document.getElementById('toc-menu')?.classList.contains('visible')) return;
-    if (document.querySelector('.search-overlay')?.classList.contains('active')) return;
     if (window.getSelection().toString().trim()) return;
+    // A tap on the page is the reader's, not the browser's: Chrome on Android
+    // would otherwise select the word tapped (Touch to Search), and with a word
+    // selected the next tap couldn't hide the bars. So the tap is cancelled and
+    // its click sent here instead, for page turns and closing what's open.
+    // A tap that dismisses something open shouldn't also toggle the bars
+    // (asked first: the click below may close it).
+    const dismissing = document.getElementById('toc-menu')?.classList.contains('visible')
+        || document.querySelector('.search-overlay')?.classList.contains('active');
+    e.preventDefault();
+    e.target.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window, clientX: touch.clientX, clientY: touch.clientY}));
+    if (dismissing) return;
     if (isPaginated() &&
         (touch.clientX < window.innerWidth * 0.35 || touch.clientX > window.innerWidth * 0.65)) return;
 
     applyChrome(!isChromeVisible());
-}, {passive: true});
+}, {passive: false});
 
 // Recompute pagination on resize. Debounced; preserves the user's relative
 // position in the chapter across the relayout.
