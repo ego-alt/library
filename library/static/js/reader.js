@@ -5,7 +5,7 @@ const filename = window.location.pathname.split('/').pop();
 let allChapters = [];
 let currentChapterNum = 0;
 let currentPagePosition = 0;
-let currentFontSize = parseInt(localStorage.getItem('readerFontSize')) || 17;
+let currentFontSize = parseInt(readerSetting('readerFontSize', '')) || 17;
 let lastSaveTimeout = null;
 
 let selectedRange = null;
@@ -15,7 +15,7 @@ let hrefChapterMapping = {};
 // horizontal pagination). Bookmark.position is a 0..1 fraction in both modes;
 // scroll mode treats it as scrollY/scrollHeight, paginate mode as
 // currentPageIndex / (totalPages - 1).
-let readingMode = localStorage.getItem('readingMode') === 'paginate' ? 'paginate' : 'scroll';
+let readingMode = readerSetting('readingMode', '') === 'paginate' ? 'paginate' : 'scroll';
 let currentPageIndex = 0;   // index of the *spread* currently visible
 let totalPages = 1;          // total number of spreads
 let spreadCount = 1;         // 1 (one page) or 2 (two-page spread)
@@ -42,6 +42,11 @@ function verticalAvailable() {
     const chapter = allChapters[currentChapterNum];
     if (CJK_LANG.test(currentBook.language || '') || CJK_LANG.test((chapter && chapter.lang) || '')) return true;
     if (currentBook.language) return false;
+    return mostlyHan();
+}
+
+// The chapter on screen is mostly Han characters or kana (for untagged books).
+function mostlyHan() {
     const sample = (document.getElementById('chapter-content')?.textContent || '').slice(0, 2000);
     return (sample.match(HAN_TEXT) || []).length > sample.replace(/\s/g, '').length * 0.5;
 }
@@ -52,8 +57,7 @@ function isCjkChapter() {
     const chapter = allChapters[currentChapterNum];
     const tag = (chapter && chapter.lang) || (currentBook && currentBook.language) || '';
     if (tag) return CJK_LANG.test(tag);
-    const sample = (document.getElementById('chapter-content')?.textContent || '').slice(0, 2000);
-    return (sample.match(HAN_TEXT) || []).length > sample.replace(/\s/g, '').length * 0.5;
+    return mostlyHan();
 }
 
 function isVertical() {
@@ -69,10 +73,6 @@ function applyReadingModeClass() {
     document.documentElement.classList.toggle('vertical', isVertical());
 }
 
-function updateReadingModeButton() {
-    if (typeof syncSettingsPanel === 'function') syncSettingsPanel();
-}
-
 function computeSpreadCount() {
     return window.innerWidth >= SPREAD_WIDTH_THRESHOLD ? 2 : 1;
 }
@@ -83,6 +83,13 @@ function spreadStep() {
     const colW = parseFloat(css.getPropertyValue('--col-w')) || 0;
     const colGap = parseFloat(css.getPropertyValue('--col-gap')) || 0;
     return spreadCount * (colW + colGap);
+}
+
+// The page's left and right padding together (its margins on a phone).
+function sidePadding(reader) {
+    const container = reader.closest('.reader-container');
+    const cs = container ? getComputedStyle(container) : null;
+    return cs ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) : 40;
 }
 
 // Recompute layout variables and totalPages for the current chapter. Forces
@@ -101,9 +108,7 @@ function layoutPaginatedChapter() {
     // Measured at the default text size, so changing the size reflows the
     // text but leaves the page where it is; only Width moves the margins.
     const pageMax = (PAGE_MAX_EM[readerSetting('readerWidth', 'normal')] || 29) * 17;
-    const container = reader.closest('.reader-container');
-    const cs = container ? getComputedStyle(container) : null;
-    const padX = cs ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) : 60;
+    const padX = sidePadding(reader);
     const capped = spreadCount * pageMax + (spreadCount - 1) * PAGE_GAP + padX;
     const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--reader-margin-scale')) || 1;
     const spare = Math.max(0, document.documentElement.clientWidth - capped);
@@ -155,9 +160,7 @@ function layoutPaginatedChapter() {
 function layoutVerticalChapter(content, reader) {
     spreadCount = 1;
     const pitch = parseFloat(getComputedStyle(content).lineHeight) || currentFontSize * 1.9;
-    const container = reader.closest('.reader-container');
-    const cs = container ? getComputedStyle(container) : null;
-    const padX = cs ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) : 60;
+    const padX = sidePadding(reader);
     document.documentElement.style.setProperty('--reader-max-w', Math.round(VERTICAL_MAX_LINES * pitch + padX) + 'px');
 
     const w = reader.clientWidth;
@@ -568,9 +571,9 @@ function toggleReadingMode() {
     // content in the new mode.
     const fraction = currentPositionFraction();
     readingMode = isPaginated() ? 'scroll' : 'paginate';
-    localStorage.setItem('readingMode', readingMode);
+    storeSetting('readingMode', readingMode);
     applyReadingModeClass();
-    updateReadingModeButton();
+    syncSettingsPanel();
 
     if (isPaginated()) {
         // Clear stray scroll position so the page columns line up cleanly.
@@ -600,7 +603,7 @@ function currentPositionFraction() {
 
 document.documentElement.style.setProperty('--reader-font-size', currentFontSize + 'px');
 
-// Initialize overlay and event listeners when DOM is loaded
+// The selection menu, Ask and Explain.
 document.addEventListener('DOMContentLoaded', () => {
     // Add overlay HTML
     const overlay = document.createElement('div');
@@ -686,32 +689,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Handle keyboard shortcuts
+    // With text selected: A asks, E explains. No modifier, so the browser's
+    // own shortcuts keep working.
     document.addEventListener('keydown', (e) => {
-        // With text selected: A asks, E explains (D and L, the old define and
-        // translate keys, explain too). No modifier, so the browser's own ⌘D
-        // (bookmark) and ⌘L (address bar) keep working.
         if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
         const key = e.key.toLowerCase();
-        if (key === 'a' || key === 'e' || key === 'd' || key === 'l') {
-            const selection = window.getSelection();
-            const selectedString = selection.toString().trim();
-            if (!selection.rangeCount || !selectedString) return;
-            e.preventDefault();
-            
-            // Store the selected range and create highlight
-            selectedRange = selection.getRangeAt(0).cloneRange();
-            const tempHighlight = wrapRangeInHighlight(selectedRange);
-            if (!tempHighlight) return;
-
-            document.querySelector('.selection-menu')?.classList.remove('active');
-            if (key === 'a') {
-                initializeOverlay(tempHighlight, 'question');
-            } else {
-                initializeOverlay(tempHighlight, 'explanation');
-                handleExplainRequest(selectedString, tempHighlight);
-            }
-        }
+        if (key !== 'a' && key !== 'e') return;
+        const selection = window.getSelection();
+        if (!selection.rangeCount || !selection.toString().trim()) return;
+        e.preventDefault();
+        selectedRange = selection.getRangeAt(0).cloneRange();
+        handleSelectionAction(key === 'a' ? 'question' : 'explanation');
     });
 
     // Toggle menu visibility
@@ -923,7 +911,7 @@ window.addEventListener('DOMContentLoaded', async () => {
                         document.getElementById('loading-spinner').style.display = 'none';
                         document.getElementById('reader-content').style.display = 'block';
                         applyReadingModeClass();
-                        updateReadingModeButton();
+                        syncSettingsPanel();
                         displayChapter();
 
                         // Wait for next paint to ensure content is rendered
@@ -1228,7 +1216,7 @@ function jumpToChapter(index, sectionId) {
 function adjustFontSize(delta) {
     currentFontSize = Math.max(12, Math.min(24, currentFontSize + delta));
     document.documentElement.style.setProperty('--reader-font-size', currentFontSize + 'px');
-    localStorage.setItem('readerFontSize', currentFontSize);
+    storeSetting('readerFontSize', currentFontSize);
     if (isPaginated()) relayoutPreservingPosition();
     syncSettingsPanel();
 }
@@ -1459,35 +1447,7 @@ document.addEventListener('click', (e) => {
     }
 });
 
-// <== HORIZONTAL SWIPE: page turn (paginated mode only) ==>
-// Vertical-dominant gestures fall through to normal scrolling, and an active
-// text selection suppresses nav so the selection menu stays usable.
-const SWIPE_MIN_PX = 70;        // ignore short drags
-let _swipeStartX = null, _swipeStartY = null;
-document.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1) { _swipeStartX = null; return; }
-    // Ignore swipes that start on interactive chrome.
-    if (e.target.closest(CHROME_SELECTOR)) { _swipeStartX = null; return; }
-    _swipeStartX = e.touches[0].clientX;
-    _swipeStartY = e.touches[0].clientY;
-}, {passive: true});
-document.addEventListener('touchend', (e) => {
-    if (_swipeStartX === null) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - _swipeStartX;
-    const dy = t.clientY - _swipeStartY;
-    _swipeStartX = null;
-    // Require a clearly horizontal swipe past the threshold.
-    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    if (window.getSelection().toString().trim()) return;
-    // Paginated only: in scroll mode a slightly diagonal scroll would jump a
-    // whole section.
-    if (!isPaginated()) return;
-    // Pull the page across as in a book: leftwards onwards, or rightwards in a vertical one.
-    if ((dx < 0) !== isVertical()) nextPage(); else prevPage();
-}, {passive: true});
-
-// <== THE BAR: away on scrolling down, back with a tap in the middle ==>
+// <== THE BAR: away on scrolling down ==>
 let _lastScrollY = window.scrollY;
 window.addEventListener('scroll', () => {
     const y = window.scrollY;
@@ -1496,36 +1456,42 @@ window.addEventListener('scroll', () => {
     _lastScrollY = y;
 }, {passive: true});
 
-// A clean tap in the middle shows the bar (no hover on phones to summon it
-// back); the sides of a page turn it.
+// <== TOUCH: swipe to turn, tap to turn or bring the bar back ==>
+// One touch is a swipe (clearly sideways, far enough: a page turn, in pages
+// only, since in scroll mode a slightly diagonal scroll would jump a whole
+// section) or a tap (short and still: the sides of a page turn it, the
+// middle shows the bar). Touches on the reader's own controls, or with text
+// selected, are left alone. Hiding the bar happened at the press.
+const SWIPE_MIN_PX = 70;
 const TAP_MAX_PX = 10, TAP_MAX_MS = 350;
-let _tapStart = null;
+let _touchStart = null;
 document.addEventListener('touchstart', (e) => {
-    _tapStart = e.touches.length === 1
+    _touchStart = e.touches.length === 1 && !e.target.closest(CHROME_SELECTOR)
         ? {x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp}
         : null;
 }, {passive: true});
 document.addEventListener('touchend', (e) => {
-    if (!_tapStart) return;
-    const start = _tapStart;
-    _tapStart = null;
+    const start = _touchStart;
+    _touchStart = null;
+    if (!start || window.getSelection().toString().trim()) return;
     const touch = e.changedTouches[0];
-    if (Math.abs(touch.clientX - start.x) > TAP_MAX_PX ||
-        Math.abs(touch.clientY - start.y) > TAP_MAX_PX ||
-        e.timeStamp - start.t > TAP_MAX_MS) return;
-    if (e.target.closest(CHROME_SELECTOR)) return;
-    if (window.getSelection().toString().trim()) return;
+    const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+
+    if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) >= Math.abs(dy) * 1.5) {
+        // Pull the page across as in a book: leftwards onwards, or rightwards in a vertical one.
+        if (isPaginated()) { if ((dx < 0) !== isVertical()) nextPage(); else prevPage(); }
+        return;
+    }
+    if (Math.abs(dx) > TAP_MAX_PX || Math.abs(dy) > TAP_MAX_PX || e.timeStamp - start.t > TAP_MAX_MS) return;
     // A tap on the page is the reader's, not the browser's: Chrome on Android
     // would otherwise select the word tapped (Touch to Search), and with a word
-    // selected the next tap couldn't hide the bars. So the tap is cancelled and
+    // selected the next tap couldn't hide the bar. So the tap is cancelled and
     // its click sent here instead, for page turns and closing what's open.
-    // (Hiding the bar happened at the press.)
     e.preventDefault();
     e.target.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window, clientX: touch.clientX, clientY: touch.clientY}));
     if (_dismissing) return;
     if (isPaginated() &&
         (touch.clientX < window.innerWidth * 0.35 || touch.clientX > window.innerWidth * 0.65)) return;
-
     if (!_barWasVisible) applyChrome(true);
 }, {passive: false});
 
@@ -1542,7 +1508,7 @@ window.addEventListener('resize', () => {
 // before the book has streamed in.
 document.addEventListener('DOMContentLoaded', () => {
     applyReadingModeClass();
-    updateReadingModeButton();
+    syncSettingsPanel();
 });
 
 // surroundContents throws if the selection straddles element boundaries.
@@ -1564,7 +1530,6 @@ function wrapRangeInHighlight(range) {
     return span;
 }
 
-// Update the closeOverlay function
 function closeOverlay() {
     const overlay = document.querySelector('.search-overlay');
     const container = document.querySelector('.search-container');
@@ -2059,7 +2024,6 @@ window.addEventListener('resize', alignRunningLines);
 const LEADING = {tight: '1.5', normal: '1.7', loose: '1.9'};
 const FACES = {serif: 'var(--font-reading-serif)', classic: 'var(--font-reading-classic)', sans: 'var(--font-sans)'};
 const MEASURE = {narrow: '60ch', normal: '70ch', wide: '92ch'};
-const THEMES = ['day', 'sepia', 'night', 'black'];
 
 function readerSetting(key, fallback) {
     try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
@@ -2123,7 +2087,7 @@ function setDirection(value) {
     content.style.clipPath = '';
     jumpScroll(0);
     displayChapter();
-    updateReadingModeButton();
+    syncSettingsPanel();
     requestAnimationFrame(() => {
         const rect = offset >= 0 ? rectAtTextOffset(offset) : null;
         if (isPaginated()) {
