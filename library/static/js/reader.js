@@ -21,7 +21,8 @@ let totalPages = 1;          // total number of spreads
 let spreadCount = 1;         // 1 (one page) or 2 (two-page spread)
 const PAGE_GAP = 72;           // the centre gap of a two-page spread
 // Page width caps, in ems of the default 17px text (about 62 characters a
-// line at that size). Wider screens get wider margins, not longer lines.
+// line at that size). The space left beside them is cut to
+// --reader-margin-scale of itself, so wider screens get somewhat longer lines.
 const PAGE_MAX_EM = {narrow: 25, normal: 29, wide: 38};
 const SPREAD_WIDTH_THRESHOLD = 1000; // px — show 2-up when viewport is at least this wide
 
@@ -103,7 +104,10 @@ function layoutPaginatedChapter() {
     const container = reader.closest('.reader-container');
     const cs = container ? getComputedStyle(container) : null;
     const padX = cs ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) : 60;
-    const maxW = Math.round(spreadCount * pageMax + (spreadCount - 1) * PAGE_GAP + padX);
+    const capped = spreadCount * pageMax + (spreadCount - 1) * PAGE_GAP + padX;
+    const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--reader-margin-scale')) || 1;
+    const spare = Math.max(0, document.documentElement.clientWidth - capped);
+    const maxW = Math.round(capped + spare * (1 - scale));
     document.documentElement.style.setProperty('--reader-max-w', maxW + 'px');
 
     // Reading clientWidth flushes layout with the new max-width applied.

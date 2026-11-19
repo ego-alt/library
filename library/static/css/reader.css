@@ -12,6 +12,9 @@
     --reader-heading: #2b2722;
     --reader-leading: 1.7;
     --reader-measure: 70ch;
+    /* The share of the space beside the text kept as margin, on every Width
+       setting (reader.js reads it for pages). */
+    --reader-margin-scale: 0.667;
     --controls-background: var(--reader-bg);   /* toolbars in the page colour */
     --toc-item-color: var(--color-text-primary);
     --toc-item-highlight: var(--color-accent);
@@ -62,9 +65,8 @@ a {
     color: var(--toc-item-highlight);
 }
 .reader-container {
-    max-width: 800px;
     margin: 0 auto;
-    padding: var(--space-5);
+    padding: var(--space-5) 14px;
     padding-top: calc(56px + env(safe-area-inset-top, 0px));   /* clear the running head */
 }
 /* Comfortable reading: 70–85 characters a line, generous leading, a
@@ -92,7 +94,7 @@ a {
     font-feature-settings: "kern", "liga", "calt";
 }
 /* Scroll mode reads as one continuous column, so it can be a little wider. */
-html:not(.paginated) #chapter-content { max-width: var(--reader-measure, 70ch); }
+html:not(.paginated) #chapter-content { max-width: min(100%, calc(100% - (100% - var(--reader-measure, 70ch)) * var(--reader-margin-scale))); }
 .dark-mode #chapter-content {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -586,9 +588,9 @@ html.paginated, html.paginated body {
     height: 100dvh;
     /* Top and bottom margins hold the running head and foot. */
     padding: calc(52px + env(safe-area-inset-top, 0px))
-             calc(30px + env(safe-area-inset-right, 0px))
+             calc(20px + env(safe-area-inset-right, 0px))
              calc(48px + env(safe-area-inset-bottom, 0px))
-             calc(30px + env(safe-area-inset-left, 0px));
+             calc(20px + env(safe-area-inset-left, 0px));
     box-sizing: border-box;
     margin: 0 auto;
     overflow: hidden;
