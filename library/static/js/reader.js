@@ -532,8 +532,10 @@ function updateChapterNumberLabel() {
         + (left ? ` · at ${Math.round(readingSpeed())} words a minute` : '');
 }
 
+// Turning a page means you're reading: the bar goes away.
 function nextPage() {
     if (!currentBook) return;
+    applyChrome(false);
     if (currentPageIndex < totalPages - 1) {
         currentPageIndex++;
         applyPageTransform(true);
@@ -548,6 +550,7 @@ function nextPage() {
 
 function prevPage() {
     if (!currentBook) return;
+    applyChrome(false);
     if (currentPageIndex > 0) {
         currentPageIndex--;
         applyPageTransform(true);
@@ -1216,6 +1219,7 @@ function jumpToChapter(index, sectionId) {
 
     updateProgressBar();
     document.getElementById('toc-menu').classList.remove('visible');
+    applyChrome(false);
     highlightActiveTocItem();
     saveBookmark();
 }
@@ -1245,7 +1249,27 @@ function applyChrome(show) {
     if (!show && bar.classList.contains('pinned')) return;   // the Aa panel is open
     bar.classList.toggle('visible', show);
     document.documentElement.classList.toggle('bar-visible', show);
+    if (show) scheduleBarHide(); else clearTimeout(_barIdle);
 }
+
+// The bar goes away on its own after a few seconds with nothing done, unless
+// it's in use: the Aa panel or contents open, a search, the pointer on it.
+const BAR_IDLE_MS = 4000;
+let _barIdle = null;
+function scheduleBarHide() {
+    clearTimeout(_barIdle);
+    _barIdle = setTimeout(() => {
+        const bar = document.querySelector('.top-controls');
+        if (!bar.classList.contains('visible')) return;
+        if (bar.classList.contains('pinned') || (HOVER_CAPABLE && bar.matches(':hover'))
+            || document.getElementById('toc-menu')?.classList.contains('visible')
+            || document.querySelector('.search-overlay')?.classList.contains('active')) return scheduleBarHide();
+        applyChrome(false);
+    }, BAR_IDLE_MS);
+}
+['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => {
+    if (isChromeVisible()) scheduleBarHide();
+}, {passive: true}));
 
 function isChromeVisible() {
     return document.querySelector('.top-controls').classList.contains('visible');
