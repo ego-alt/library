@@ -634,8 +634,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Keep the text selected while pressing a menu button.
     selectionMenu.addEventListener('mousedown', (e) => e.preventDefault());
 
-    // Handle all mouse events at the document level
-    document.addEventListener('mousedown', (e) => {
+    // A press outside Ask closes it (pointerdown: a tap the reader takes over
+    // sends no mouse events).
+    document.addEventListener('pointerdown', (e) => {
         const overlay = document.querySelector('.search-overlay');
         // Only handle close if overlay is active
         if (overlay.classList.contains('active') && 
@@ -1421,6 +1422,20 @@ const CHROME_SELECTOR =
     '.selection-menu, .search-overlay, .temp-highlight, .note-popover, .back-pill, .reader-settings, ' +
     '.finish-offer, .shortcut-help, .read-aloud';
 
+// A tap or click that closes something open (the Aa panel, a note, the
+// contents, Ask, the shortcuts, a selection) does only that: it doesn't also
+// turn the page or show or hide the bar. Asked before anything closes.
+let _dismissing = false;
+window.addEventListener('pointerdown', (e) => {
+    _dismissing = !e.target.closest(CHROME_SELECTOR) && Boolean(
+        document.getElementById('reader-settings')?.hidden === false
+        || _noteEl
+        || document.getElementById('toc-menu')?.classList.contains('visible')
+        || document.querySelector('.search-overlay')?.classList.contains('active')
+        || document.querySelector('.shortcut-help')
+        || window.getSelection().toString().trim());
+}, true);
+
 // Click left third of the reader to go back a page, right third forward.
 // Middle third is a no-op so text selection still works freely.
 document.addEventListener('click', (e) => {
@@ -1428,7 +1443,7 @@ document.addEventListener('click', (e) => {
     // Don't trigger when clicking interactive chrome or the user has text
     // selected (probably trying to use the selection menu).
     if (e.target.closest(CHROME_SELECTOR)) return;
-    if (window.getSelection().toString().trim()) return;
+    if (_dismissing || window.getSelection().toString().trim()) return;
 
     // A vertical book's next page is on the left.
     const w = window.innerWidth;
@@ -1500,13 +1515,9 @@ document.addEventListener('touchend', (e) => {
     // would otherwise select the word tapped (Touch to Search), and with a word
     // selected the next tap couldn't hide the bars. So the tap is cancelled and
     // its click sent here instead, for page turns and closing what's open.
-    // A tap that dismisses something open shouldn't also toggle the bars
-    // (asked first: the click below may close it).
-    const dismissing = document.getElementById('toc-menu')?.classList.contains('visible')
-        || document.querySelector('.search-overlay')?.classList.contains('active');
     e.preventDefault();
     e.target.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window, clientX: touch.clientX, clientY: touch.clientY}));
-    if (dismissing) return;
+    if (_dismissing) return;
     if (isPaginated() &&
         (touch.clientX < window.innerWidth * 0.35 || touch.clientX > window.innerWidth * 0.65)) return;
 
