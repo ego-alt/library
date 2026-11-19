@@ -1253,8 +1253,10 @@ function applyChrome(show) {
     if (show) scheduleBarHide(); else clearTimeout(_barIdle);
 }
 
-// The bar goes away on its own after a few seconds with nothing done, unless
-// it's in use: the Aa panel or contents open, a search, the pointer on it.
+// The bar goes away at any press outside it (and what it opens: the Aa panel,
+// the contents): a tap, a swipe, a long press on a word. It also goes after a
+// few seconds with nothing done, unless it's in use: the Aa panel or contents
+// open, a search, the pointer on it.
 const BAR_IDLE_MS = 4000;
 let _barIdle = null;
 function scheduleBarHide() {
@@ -1268,9 +1270,14 @@ function scheduleBarHide() {
         applyChrome(false);
     }, BAR_IDLE_MS);
 }
-['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => {
-    if (isChromeVisible()) scheduleBarHide();
-}, {passive: true}));
+let _barWasVisible = false;   // at the last press: a tap in the middle shows the bar only if it was away
+window.addEventListener('pointerdown', (e) => {
+    _barWasVisible = isChromeVisible();
+    if (!_barWasVisible) return;
+    if (e.target.closest('.top-controls, .reader-settings, .toc-menu')) scheduleBarHide();
+    else setTimeout(() => applyChrome(false));   // after an open Aa panel has closed and unpinned it
+}, {capture: true, passive: true});
+document.addEventListener('keydown', () => { if (isChromeVisible()) scheduleBarHide(); }, {passive: true});
 
 function isChromeVisible() {
     return document.querySelector('.top-controls').classList.contains('visible');
@@ -1491,7 +1498,8 @@ window.addEventListener('scroll', () => {
     _lastScrollY = y;
 }, {passive: true});
 
-// A clean tap toggles both bars (no hover on phones to summon them back).
+// A clean tap shows the bar (no hover on phones to summon it back); any press
+// outside the bar already put it away.
 // In paginated mode the side zones stay page-turn only, and toggling
 // relayouts, since the bars' reserved padding shapes the page.
 const TAP_MAX_PX = 10, TAP_MAX_MS = 350;
@@ -1521,7 +1529,7 @@ document.addEventListener('touchend', (e) => {
     if (isPaginated() &&
         (touch.clientX < window.innerWidth * 0.35 || touch.clientX > window.innerWidth * 0.65)) return;
 
-    applyChrome(!isChromeVisible());
+    if (!_barWasVisible) applyChrome(true);
 }, {passive: false});
 
 // Recompute pagination on resize. Debounced; preserves the user's relative
