@@ -543,9 +543,11 @@
             }
         });
 
-        // While reading aloud, a tap (or click) on a sentence reads from it. A tap
-        // that lands on empty space (margins, gaps between paragraphs) does what
-        // it always does: shows or hides the bars, or turns the page.
+        // While reading aloud, a click on a sentence reads from it; on a touch
+        // screen a long press does, since a tap there came too easily by
+        // accident. A press that lands on empty space (margins, gaps between
+        // paragraphs) does nothing; taps do what they always do: show or hide
+        // the bars, or turn the page.
         const seek = (x, y) => {
             let node, offset;
             if (document.caretPositionFromPoint) {
@@ -560,7 +562,7 @@
             if (stale()) buildSentences();
             const i = sentences.findIndex((s) => s.range.isPointInRange(node, offset));
             if (i < 0) return false;
-            // The caret snaps to the nearest text; only a tap on the sentence itself counts.
+            // The caret snaps to the nearest text; only a press on the sentence itself counts.
             const hit = [...sentences[i].range.getClientRects()].some((r) =>
                 x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4);
             if (!hit) return false;
@@ -569,21 +571,45 @@
         };
         const onText = (e) => open && !e.target.closest(CHROME_SELECTOR) && e.target.closest('#chapter-content')
             && !window.getSelection().toString().trim();
+        const LONG_PRESS_MS = 400;   // before the browser's own long press (about 500ms) selects a word
+        let press = null, lastTouch = 0;
         window.addEventListener('click', (e) => {
+            if (e.timeStamp - lastTouch < 800) return;   // the click a touch sends: taps don't seek
             if (onText(e) && seek(e.clientX, e.clientY)) { e.stopPropagation(); e.preventDefault(); }
         }, true);
-        let tap = null;
         window.addEventListener('touchstart', (e) => {
-            tap = e.touches.length === 1 ? {x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp} : null;
+            clearTimeout(press?.timer);
+            press = null;
+            if (e.touches.length !== 1 || !onText(e)) return;
+            const {clientX: x, clientY: y} = e.touches[0];
+            press = {x, y, seeked: false};
+            press.timer = setTimeout(() => { if (press) press.seeked = seek(x, y); }, LONG_PRESS_MS);
+        }, {capture: true, passive: true});
+        window.addEventListener('touchmove', (e) => {
+            const t = e.touches[0];
+            if (press && !press.seeked && Math.hypot(t.clientX - press.x, t.clientY - press.y) > 10) {
+                clearTimeout(press.timer);
+                press = null;
+            }
         }, {capture: true, passive: true});
         window.addEventListener('touchend', (e) => {
-            const t = e.changedTouches[0];
-            if (!tap || !onText(e) || Math.hypot(t.clientX - tap.x, t.clientY - tap.y) > 10 || e.timeStamp - tap.t > 350) return;
-            if (seek(t.clientX, t.clientY)) {
+            lastTouch = e.timeStamp;
+            if (!press) return;
+            clearTimeout(press.timer);
+            const seeked = press.seeked;
+            press = null;
+            if (seeked) {
                 e.stopPropagation();   // not also the bars or a page turn
                 e.preventDefault();    // nor the click the browser would send after it
+                window.getSelection().removeAllRanges();
             }
         }, true);
+        window.addEventListener('touchcancel', () => { clearTimeout(press?.timer); press = null; }, true);
+        // The press that seeked shouldn't also select the word (Android) or open its menu.
+        window.addEventListener('contextmenu', (e) => { if (press?.seeked) e.preventDefault(); }, true);
+        document.addEventListener('selectionchange', () => {
+            if (press?.seeked && window.getSelection().toString()) window.getSelection().removeAllRanges();
+        });
 
         // Leaving the page stops the voice (it would carry on otherwise on some browsers).
         window.addEventListener('pagehide', () => synth.cancel());
