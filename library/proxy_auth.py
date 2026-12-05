@@ -1,5 +1,7 @@
 """Trusted-header auth when library runs behind the dashboard nginx."""
 
+import hmac
+
 from flask import current_app, request
 
 from .models import User, db
@@ -15,9 +17,15 @@ def load_user_from_proxy_header() -> User | None:
     if not header:
         return None
     username = request.headers.get(header)
-    if not username:
+    if not username or not from_the_proxy():
         return None
     return get_or_create_proxy_user(username)
+
+
+def from_the_proxy() -> bool:
+    """Whether the request carries INTERNAL_AUTH_SECRET as X-Internal-Auth (always, when unset)."""
+    secret = current_app.config.get("INTERNAL_AUTH_SECRET")
+    return not secret or hmac.compare_digest(request.headers.get("X-Internal-Auth", "").encode(), secret.encode())
 
 
 def get_or_create_proxy_user(username: str) -> User:

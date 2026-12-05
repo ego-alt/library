@@ -56,6 +56,9 @@ class Config:
     # When set (e.g. "X-Forwarded-User"), trust the dashboard nginx header instead of
     # Flask-Login sessions. Unset for standalone dev / step-4 routing tests.
     AUTH_PROXY_HEADER = os.environ.get("AUTH_PROXY_HEADER") or None
+    # When set, the header is believed only with this as X-Internal-Auth, which nginx and the
+    # MCP server send: another container on the network can't then call the app as you.
+    INTERNAL_AUTH_SECRET = os.environ.get("INTERNAL_AUTH_SECRET") or None
 
     # Subpath mount behind nginx (e.g. "/library"). Empty/unset = served at "/".
     _app_root = os.environ.get("APPLICATION_ROOT", "").strip()

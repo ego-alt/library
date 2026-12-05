@@ -25,3 +25,23 @@ def test_proxy_logout_redirects_to_dashboard_logout(app, client):
 def test_healthz_is_unauthenticated(app, client):
     r = client.get("/healthz")
     assert r.status_code == 200
+
+
+def test_the_user_header_needs_the_proxy_secret_when_one_is_set(app, client):
+    """Another container on the network can't call the app as you: without nginx's secret
+    the header is ignored, and with it the user is signed in."""
+    app.config["AUTH_PROXY_HEADER"] = "X-Forwarded-User"
+    app.config["INTERNAL_AUTH_SECRET"] = "s3cret"
+    from flask import g
+
+    from library.models import User
+
+    def get(**headers):
+        g.pop("_login_user", None)      # the tests' one app context would keep the last request's user
+        return client.get("/tags", headers=headers).status_code
+
+    for sent in ({}, {"X-Internal-Auth": "wrong"}, {"X-Internal-Auth": "s3cret-and-more"}, {"X-Internal-Auth": "ś"}):
+        assert get(**{"X-Forwarded-User": "mallory", **sent}) == 401
+    assert User.query.filter_by(username="mallory").count() == 0
+    assert get(**{"X-Forwarded-User": "ellery", "X-Internal-Auth": "s3cret"}) == 200
+    assert get(**{"X-Forwarded-User": "ellery"}) == 401
