@@ -45,3 +45,14 @@ def test_the_user_header_needs_the_proxy_secret_when_one_is_set(app, client):
     assert User.query.filter_by(username="mallory").count() == 0
     assert get(**{"X-Forwarded-User": "ellery", "X-Internal-Auth": "s3cret"}) == 200
     assert get(**{"X-Forwarded-User": "ellery"}) == 401
+
+
+def test_healthz_fails_when_the_media_disk_is_missing(app, client, monkeypatch, tmp_path):
+    """Books and comics on a disk that dropped off: unhealthy, not quietly empty."""
+    import os
+    monkeypatch.setenv("MEDIA_MARKER", ".home-stack-media")
+    assert client.get("/healthz").status_code == 503
+    for key in ("BOOK_DIR", "COMIC_DIR"):
+        os.makedirs(app.config[key], exist_ok=True)
+        open(os.path.join(app.config[key], ".home-stack-media"), "w").close()
+    assert client.get("/healthz").status_code == 200

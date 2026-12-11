@@ -79,6 +79,15 @@ def create_app(config_overrides: dict | None = None):
 
     @app.get("/healthz")
     def healthz():
+        # Books and comics live on a USB disk. If it drops off, the mounts show the
+        # empty folders underneath and Shelves would quietly look empty: say unhealthy
+        # instead, so Monitor shows it. MEDIA_MARKER names a file kept on the disk;
+        # unset (as in development) nothing is checked.
+        marker = os.environ.get("MEDIA_MARKER")
+        if marker:
+            for key in ("BOOK_DIR", "COMIC_DIR"):
+                if not os.path.isfile(os.path.join(app.config[key], marker)):
+                    return f"the disk with {key.split('_')[0].lower()}s isn't there", 503
         return "", 200
 
     @app.after_request
