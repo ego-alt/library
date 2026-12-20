@@ -603,103 +603,69 @@ function currentPositionFraction() {
 
 document.documentElement.style.setProperty('--reader-font-size', currentFontSize + 'px');
 
-// The selection menu, Ask and Explain.
+// The selection menu: Ask about the selection.
 document.addEventListener('DOMContentLoaded', () => {
-    // Add overlay HTML
-    const overlay = document.createElement('div');
-    overlay.className = 'search-overlay';
-    overlay.innerHTML = `
-        <div class="search-container">
-            <div class="search-input-container">
-                <input type="text" class="search-input" placeholder="Ask about this…" aria-label="Ask about the selected text">
-            </div>
-            <div class="search-response-container">
-                <div class="search-response"></div>
-            </div>
+    // The Ask box (see ASK below).
+    const askBox = document.createElement('div');
+    askBox.className = 'ask-box';
+    askBox.setAttribute('role', 'dialog');
+    askBox.setAttribute('aria-label', 'Ask about the selected text');
+    askBox.innerHTML = `
+        <div class="ask-head">
+            <q class="ask-quote"></q>
+            <button type="button" class="ask-close" aria-label="Close">${icon('x')}</button>
         </div>
+        <div class="ask-thread" aria-live="polite"></div>
+        <form class="ask-form">
+            <input type="text" class="ask-input" placeholder="Ask about this…" aria-label="Your question" enterkeyhint="send" autocomplete="off">
+            <button type="submit" class="ask-send" aria-label="Ask">${icon('arrow-right')}</button>
+        </form>
     `;
-    document.body.appendChild(overlay);
+    document.body.appendChild(askBox);
 
     // Add selection menu
     const selectionMenu = document.createElement('div');
     selectionMenu.className = 'selection-menu';
-    // Two actions: Ask (type a question) and Explain (define a word,
-    // translate foreign text, or gloss a passage — the server picks).
+    // One action: Ask opens a box that says what the selection means (defines
+    // a word, translates foreign text or glosses a passage; the server picks)
+    // and takes a question of your own.
     selectionMenu.innerHTML = `
         <button class="ask-button" title="Ask about this (A)">
             ${icon('message-circle')}<span>Ask</span>
-        </button>
-        <button class="explain-button" title="Explain this (E)">
-            ${icon('lightbulb')}<span>Explain</span>
         </button>
     `;
     document.body.appendChild(selectionMenu);
     // Keep the text selected while pressing a menu button.
     selectionMenu.addEventListener('mousedown', (e) => e.preventDefault());
 
-    // A press outside Ask closes it (pointerdown: a tap the reader takes over
-    // sends no mouse events).
+    // A press outside the box closes it (pointerdown: a tap the reader takes
+    // over sends no mouse events).
     document.addEventListener('pointerdown', (e) => {
-        const overlay = document.querySelector('.search-overlay');
-        // Only handle close if overlay is active
-        if (overlay.classList.contains('active') && 
-            !overlay.contains(e.target) && 
-            e.target.tagName !== 'INPUT') {
-            closeOverlay();
-        }
+        if (askState && !askBox.contains(e.target)) closeAsk();
+    });
+    askBox.querySelector('.ask-close').addEventListener('click', closeAsk);
+    askBox.querySelector('.ask-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeAsk();
+    });
+    askBox.querySelector('.ask-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = askBox.querySelector('.ask-input');
+        const question = input.value.trim();
+        if (!question || !askState || askState.pending) return;
+        input.value = '';
+        askModel(question);
     });
 
-    // Handle overlay input
-    document.querySelector('.search-input').addEventListener('keydown', async (e) => {
-        if (e.key === 'Enter' || e.key === 'Escape') {
-            if (e.key === 'Escape') {
-                closeOverlay();
-            } else if (e.key === 'Enter') {
-                const userInput = e.target.value.trim();
-
-                // Get the highlighted text from the temp-highlight span
-                const tempHighlight = document.querySelector('.temp-highlight');
-                const highlightedText = tempHighlight ? tempHighlight.textContent.trim() : '';
-
-                // Start loading animation immediately
-                const container = document.querySelector('.search-container');
-                const responseContainer = document.querySelector('.search-response-container');
-                const responseElement = document.querySelector('.search-response');
-                responseContainer.classList.add('active');
-                responseElement.className = 'thinking-animation';
-                responseElement.textContent = 'Thinking';
-                
-                try {
-                    const response = await fetch(appUrl('/ask_question'), {
-                        method: 'POST',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({
-                            context: highlightedText,
-                            question: userInput
-                        })
-                    });
-
-                    const data = await response.json().catch(() => ({}));
-                    showAiResult(data.answer, data.error);
-                } catch (error) {
-                    console.error('Error getting answer:', error);
-                    showAiResult(null, "Couldn't reach the library. Check your connection.");
-                }
-            }
-        }
-    });
-
-    // With text selected: A asks, E explains. No modifier, so the browser's
-    // own shortcuts keep working.
+    // With text selected, A asks about it. No modifier, so the browser's own
+    // shortcuts keep working.
     document.addEventListener('keydown', (e) => {
         if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-        const key = e.key.toLowerCase();
-        if (key !== 'a' && key !== 'e') return;
+        if (e.key.toLowerCase() !== 'a') return;
         const selection = window.getSelection();
         if (!selection.rangeCount || !selection.toString().trim()) return;
         e.preventDefault();
         selectedRange = selection.getRangeAt(0).cloneRange();
-        handleSelectionAction(key === 'a' ? 'question' : 'explanation');
+        askAboutSelection();
     });
 
     // Toggle menu visibility
@@ -725,7 +691,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Show Ask / Explain next to any selection in the book (touch and mouse).
+    // Show Ask next to any selection in the book (touch and mouse).
     document.addEventListener('selectionchange', () => {
         const selection = window.getSelection();
         const selectionMenu = document.querySelector('.selection-menu');
@@ -749,13 +715,11 @@ document.addEventListener('DOMContentLoaded', () => {
         selectionMenu.classList.add('active');
         selectedRange = range.cloneRange();
 
-        // Add click handlers to buttons
-        document.querySelector('.ask-button').onclick = () => handleSelectionAction('question');
-        document.querySelector('.explain-button').onclick = () => handleSelectionAction('explanation');
+        document.querySelector('.ask-button').onclick = askAboutSelection;
     });
 
-    // Handle selection menu actions
-    function handleSelectionAction(action) {
+    // Ask about the selection: what it means first, then the box takes a question.
+    function askAboutSelection() {
         // Use the range saved when the menu appeared: clicking a button can
         // clear the live selection first.
         if (!selectedRange) return;
@@ -766,11 +730,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const tempHighlight = wrapRangeInHighlight(selectedRange);
         if (!tempHighlight) return;
 
-        // Initialize overlay and handle action
-        initializeOverlay(tempHighlight, action);
-        if (action === 'explanation') {
-            handleExplainRequest(selectedString, tempHighlight);
-        }
+        openAsk(tempHighlight);
 
         // Hide the selection menu
         document.querySelector('.selection-menu').classList.remove('active');
@@ -1254,7 +1214,7 @@ function scheduleBarHide() {
         if (!bar.classList.contains('visible')) return;
         if (bar.classList.contains('pinned') || (HOVER_CAPABLE && bar.matches(':hover'))
             || document.getElementById('toc-menu')?.classList.contains('visible')
-            || document.querySelector('.search-overlay')?.classList.contains('active')) return scheduleBarHide();
+            || askState) return scheduleBarHide();
         applyChrome(false);
     }, BAR_IDLE_MS);
 }
@@ -1270,7 +1230,7 @@ window.addEventListener('pointerdown', (e) => {
         document.getElementById('reader-settings')?.hidden === false
         || _noteEl
         || document.getElementById('toc-menu')?.classList.contains('visible')
-        || document.querySelector('.search-overlay')?.classList.contains('active')
+        || askState
         || document.querySelector('.shortcut-help')
         || window.getSelection().toString().trim());
     if (!_barWasVisible) return;
@@ -1330,7 +1290,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         const toc = document.getElementById('toc-menu');
         if (document.querySelector('.shortcut-help')) closeShortcutHelp();
-        else if (document.querySelector('.search-overlay.active')) closeOverlay();
+        else if (askState) closeAsk();
         else if (toc.classList.contains('visible')) toc.classList.remove('visible');
         return;
     }
@@ -1387,8 +1347,7 @@ const SHORTCUTS = [
     ['+ −', 'Text size'],
     ['N', 'Night mode'],
     ['L', 'Read aloud: start or pause'],
-    ['A', 'Ask about the selected text'],
-    ['E', 'Explain it: define, translate or gloss'],
+    ['A', 'Ask about the selected text: what it means, or your own question'],
     ['Esc', 'Close'],
     ['?', 'Show these shortcuts'],
 ];
@@ -1426,7 +1385,7 @@ function closeShortcutHelp() {
 // Interactive chrome that page-level clicks, taps, and swipes ignore.
 const CHROME_SELECTOR =
     'button, a, input, textarea, .toc-menu, .top-controls, ' +
-    '.selection-menu, .search-overlay, .temp-highlight, .note-popover, .back-pill, .reader-settings, ' +
+    '.selection-menu, .ask-box, .temp-highlight, .note-popover, .back-pill, .reader-settings, ' +
     '.finish-offer, .shortcut-help, .read-aloud';
 
 // Click left third of the reader to go back a page, right third forward.
@@ -1530,151 +1489,155 @@ function wrapRangeInHighlight(range) {
     return span;
 }
 
-function closeOverlay() {
-    const overlay = document.querySelector('.search-overlay');
-    const container = document.querySelector('.search-container');
-    const responseElement = document.querySelector('.search-response');
-    
-    overlay.classList.remove('active');
-    container.classList.remove('expanded');
-    document.querySelector('.search-response-container').classList.remove('active');
-    responseElement.textContent = '';
-    
-    // Remove temporary highlight
-    const tempHighlight = document.querySelector('.temp-highlight');
-    if (tempHighlight) {
-        const parent = tempHighlight.parentNode;
-        while (tempHighlight.firstChild) {
-            parent.insertBefore(tempHighlight.firstChild, tempHighlight);
-        }
-        parent.removeChild(tempHighlight);
-    }
-    
-    // Clear the stored range
+// <== ASK ==>
+// One box for the selection: what it means first (a definition, translation
+// or gloss; the server picks), then a field for questions of your own. Each
+// question carries the exchange so far, so a follow-up can build on it.
+const ASK_CONTEXT = 2000;      // characters of the selection's paragraph sent with it
+const SHEET_QUERY = window.matchMedia('(max-width: 640px)');   // phones: a sheet along the bottom
+let askState = null;           // the open box: {highlight, text, context, turns: [{question, answer}], pending}
+
+function openAsk(tempHighlight) {
+    const box = document.querySelector('.ask-box');
+    const text = tempHighlight.textContent.trim();
+    const block = tempHighlight.closest('p, li, blockquote, dd, td, figcaption, h1, h2, h3, h4, h5, h6') || tempHighlight.parentNode;
+    const paragraph = block.textContent;
+    const at = Math.max(0, paragraph.indexOf(text));
+    const half = Math.max(0, (ASK_CONTEXT - text.length) / 2);
+    askState = {highlight: tempHighlight, text, context: paragraph.slice(Math.max(0, at - half), at + text.length + half), turns: [], pending: false};
+    box.querySelector('.ask-quote').textContent = text;
+    box.querySelector('.ask-thread').replaceChildren();
+    box.querySelector('.ask-input').value = '';
+    box.classList.add('active');
+    placeAsk();
+    askModel('');
+}
+
+function closeAsk() {
+    const box = document.querySelector('.ask-box');
+    box.classList.remove('active');
+    box.querySelector('.ask-thread').replaceChildren();
+    document.querySelectorAll('.temp-highlight').forEach((h) => h.replaceWith(...h.childNodes));
+    askState = null;
     selectedRange = null;
 }
 
-// Phones: the AI box is a bottom sheet instead of a popover. Keep it above the
-// on-screen keyboard by tracking the visual viewport.
-const SHEET_QUERY = window.matchMedia('(max-width: 640px)');
-function positionSheetAboveKeyboard() {
-    const overlay = document.querySelector('.search-overlay');
-    if (!overlay || !SHEET_QUERY.matches) return;
-    const vv = window.visualViewport;
-    const covered = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
-    overlay.style.bottom = `${covered}px`;
-}
-window.visualViewport?.addEventListener('resize', positionSheetAboveKeyboard);
-window.visualViewport?.addEventListener('scroll', positionSheetAboveKeyboard);
+// One exchange: the question (none for the first, "what does this mean?"),
+// then the answer, or what went wrong and a way to try again.
+async function askModel(question) {
+    const state = askState;
+    if (!state || state.pending) return;
+    const thread = document.querySelector('.ask-thread');
+    const send = document.querySelector('.ask-send');
+    const turn = el('div', 'ask-turn');
+    if (question) turn.append(el('p', 'ask-question', question));
+    const answer = turn.appendChild(el('div', 'ask-answer ask-answer--thinking', 'Thinking'));
+    thread.append(turn);
+    state.pending = send.disabled = true;
+    showTurn(turn);
 
-function initializeOverlay(tempHighlight, mode = 'question') {
-    const overlay = document.querySelector('.search-overlay');
-    const responseContainer = document.querySelector('.search-response-container');
-    const container = document.querySelector('.search-container');
-    const input = overlay.querySelector('.search-input');
-    const readerContent = document.getElementById('reader-content');
-    
-    // Reset overlay state
-    overlay.classList.remove('active', 'define-mode');
-    responseContainer.classList.remove('active');
-    container.classList.remove('expanded');
-    input.value = '';
-    
+    let reply;
+    try {
+        const response = await fetch(appUrl('/ask'), {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({text: state.text, context: state.context, question, history: state.turns}),
+        });
+        reply = await response.json().catch(() => ({}));
+    } catch {
+        reply = {error: "Couldn't reach the library. Check your connection."};
+    }
+    if (askState !== state) return;    // closed meanwhile
+    state.pending = send.disabled = false;
+    if (reply.answer) {
+        state.turns.push({question, answer: reply.answer});
+        answer.className = 'ask-answer';
+        answer.replaceChildren(renderAnswer(reply.answer));
+    } else {
+        const retry = el('button', 'ask-retry', 'Try again');
+        retry.type = 'button';
+        retry.onclick = () => { turn.remove(); askModel(question); };
+        answer.className = 'ask-answer ask-answer--error';
+        answer.replaceChildren(el('span', '', reply.error || "Couldn't get an answer just now."), retry);
+    }
+    showTurn(turn);
+}
+
+// Keep the box where it fits as it grows, and its newest exchange in view.
+function showTurn(turn) {
+    placeAsk();
+    const thread = turn.parentNode;
+    thread.scrollTop = Math.max(0, turn.offsetTop - 8);
+}
+
+// Phones: a sheet along the bottom, kept above the on-screen keyboard. Wider
+// screens: beside the selection, below it if the box fits there or there's
+// more room there than above, else above; never taller than that room, so the
+// field stays on screen and the exchange scrolls.
+function placeAsk() {
+    const box = document.querySelector('.ask-box');
+    if (!askState) return;
     if (SHEET_QUERY.matches) {
-        overlay.style.left = overlay.style.top = '';
-        positionSheetAboveKeyboard();
-    } else {
-    // Get positions and dimensions
-    const highlightRect = tempHighlight.getBoundingClientRect();
-    const readerRect = readerContent.getBoundingClientRect();
-    const viewportHeight = window.innerHeight;
-    const spaceBelow = viewportHeight - highlightRect.bottom;
-    const overlayWidth = parseInt(getComputedStyle(container).width);
-    
-    // Position the overlay - try left first, then right, fallback to center if neither fits
-    let left;
-    if (highlightRect.left + overlayWidth <= readerRect.right) {
-        left = highlightRect.left;
-    } else if (highlightRect.right - overlayWidth >= readerRect.left) {
-        left = highlightRect.right - overlayWidth;
-    } else {
-        left = highlightRect.left + (highlightRect.width / 2) - overlayWidth / 2;
+        const vv = window.visualViewport;
+        box.style.left = box.style.top = box.style.maxHeight = '';
+        box.style.bottom = `${vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0}px`;
+        return;
     }
-    overlay.style.left = `${left}px`;
-    
-    // Place below if there's enough space, otherwise place above
-    if (spaceBelow >= overlay.offsetHeight + 5) {
-        overlay.style.top = `${window.scrollY + highlightRect.bottom + 5}px`;
-    } else {
-        overlay.style.top = `${window.scrollY + highlightRect.top - overlay.offsetHeight - 5}px`;
+    const gap = 8;
+    const h = askState.highlight.getBoundingClientRect();
+    const reader = document.getElementById('reader-content').getBoundingClientRect();
+    const right = Math.min(reader.right, window.innerWidth - gap);
+    box.style.left = `${Math.max(gap, Math.min(h.left, right - box.offsetWidth))}px`;
+    box.style.maxHeight = '';
+    const roomBelow = window.innerHeight - h.bottom - 2 * gap, roomAbove = h.top - 2 * gap;
+    const below = roomBelow >= box.offsetHeight || roomBelow >= roomAbove;
+    box.style.maxHeight = `min(70vh, 560px, ${below ? roomBelow : roomAbove}px)`;
+    box.style.top = `${window.scrollY + (below ? h.bottom + gap : h.top - gap - box.offsetHeight)}px`;
+}
+window.visualViewport?.addEventListener('resize', placeAsk);
+window.visualViewport?.addEventListener('scroll', placeAsk);
+
+// The model's answer as a few safe elements: paragraphs, bulleted and numbered
+// lists, **bold**, *italics* and `code`. Nothing in it is taken as HTML.
+function renderAnswer(markdown) {
+    const out = document.createDocumentFragment();
+    const item = /^\s*(?:[-*•]|(\d+)[.)])\s+/;
+    for (const block of markdown.trim().split(/\n\s*\n/)) {
+        let list = null, lines = [];
+        const paragraph = () => { if (lines.length) out.append(inline('p', lines.join(' '))); lines = []; };
+        for (const raw of block.split('\n')) {
+            const line = raw.replace(/^#+\s+/, '');
+            const m = line.match(item);
+            if (m) {
+                paragraph();
+                if (!list) list = out.appendChild(document.createElement(m[1] ? 'ol' : 'ul'));
+                list.append(inline('li', line.slice(m[0].length)));
+            } else {
+                list = null;
+                lines.push(line.trim());
+            }
+        }
+        paragraph();
     }
-    }
-    
-    // Configure based on mode
-    switch (mode) {
-        case 'question':
-            input.placeholder = 'Ask about this…';
-            requestAnimationFrame(() => {
-                overlay.classList.add('active');
-                input.focus();
-            });
-            break;
-        case 'explanation':
-            input.placeholder = 'Ask a follow-up…';
-            requestAnimationFrame(() => {
-                overlay.classList.add('active', 'define-mode');
-                responseContainer.classList.add('active');
-            });
-            break;
-    }
-    
-    return { overlay, responseContainer, container, input };
+    return out;
 }
 
-function handleTextRequest(selectedString, tempHighlight, endpoint, loadingMessage) {
-    const responseElement = document.querySelector('.search-response');
-    const container = document.querySelector('.search-container');
-    
-    // Get surrounding context
-    const contextNode = tempHighlight.parentNode;
-    const fullText = contextNode.textContent;
-    const wordIndex = fullText.indexOf(selectedString);
-    const contextStart = Math.max(0, wordIndex - 100);
-    const contextEnd = Math.min(fullText.length, wordIndex + selectedString.length + 100);
-    const context = fullText.slice(contextStart, contextEnd);
-
-    responseElement.className = 'thinking-animation';
-    responseElement.textContent = loadingMessage;
-
-    fetch(endpoint, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-            text: selectedString,
-            context: context
-        })
-    })
-    .then(response => response.json().catch(() => ({})))
-    .then(data => showAiResult(data.explanation, data.error))
-    .catch(error => {
-        console.error(`Error processing request:`, error);
-        showAiResult(null, "Couldn't reach the library. Check your connection.");
-    });
+function inline(tag, text) {
+    const node = document.createElement(tag);
+    let last = 0;
+    for (const m of text.matchAll(/\*\*([^*]+)\*\*|\*([^*\s][^*]*?)\*|`([^`]+)`/g)) {
+        node.append(text.slice(last, m.index), el(m[1] ? 'strong' : m[2] ? 'em' : 'code', '', m[1] || m[2] || m[3]));
+        last = m.index + m[0].length;
+    }
+    node.append(text.slice(last));
+    return node;
 }
 
-// Put an AI answer (or the server's plain-language error) in the box.
-function showAiResult(text, error) {
-    const responseElement = document.querySelector('.search-response, .thinking-animation');
-    const container = document.querySelector('.search-container');
-    responseElement.className = 'search-response';
-    responseElement.classList.toggle('search-response--error', !text);
-    responseElement.textContent = text || error || "Couldn't get an answer just now. Try again.";
-    // Long answers get the wider box.
-    if (text && text.length > 150) container.classList.add('expanded');
-}
-
-function handleExplainRequest(selectedString, tempHighlight) {
-    handleTextRequest(selectedString, tempHighlight, appUrl('/explain'), 'Thinking');
+function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
 }
 
 

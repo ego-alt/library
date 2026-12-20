@@ -473,62 +473,6 @@ html.pointer-idle, html.pointer-idle * { cursor: none !important; }
 .dark-mode .selection-menu button:hover {
     background: var(--color-highlight-soft);
 }
-.search-overlay {
-    display: none;
-    position: absolute;
-    z-index: 1000;
-}
-.search-overlay.active {
-    display: block;
-}
-.search-container {
-    position: relative;
-    width: 300px;
-    box-shadow: 0 2px 8px var(--color-shadow);
-    background: var(--color-bg-base);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    transition: width 0.3s ease-out;
-}
-@media (min-width: 641px) {
-    .search-container.expanded {
-        width: 600px;
-    }
-}
-.search-input-container {
-    padding: var(--space-2);
-}
-.search-input {
-    width: 100%;
-    padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--toc-item-highlight);
-    border-radius: var(--radius-sm);
-    background: var(--color-bg-base);
-    color: var(--color-text-primary);
-    font-size: var(--text-sm);
-}
-.search-input:focus {
-    outline: none;
-}
-.dark-mode .search-input {
-    border-color: var(--color-text-primary);
-}
-.search-response-container {
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height 0.3s ease-out;
-    border-top: 1px solid var(--color-border);
-}
-.search-response-container.active {
-    max-height: 300px;
-    overflow-y: auto;
-}
-.search-response {
-    padding: var(--space-1) var(--space-4) var(--space-3);
-    color: var(--color-text-primary);
-    font-size: var(--text-sm);
-    line-height: 1.5;
-}
 .temp-highlight {
     background-color: var(--color-text-selection);
     display: inline;
@@ -539,14 +483,76 @@ html.pointer-idle, html.pointer-idle * { cursor: none !important; }
     padding-right: 0.25em;
     margin-right: -0.25em;
 }
-.thinking-animation {
+
+/* Ask: one box for the selection. The words it's about, the exchange (what
+   they mean first, then any questions), and a field to ask more. Beside the
+   selection; on a phone, a sheet along the bottom (placed by placeAsk). */
+.ask-box {
+    display: none;
+    position: absolute;
+    z-index: 1000;
+    width: min(440px, calc(100vw - 16px));
+    max-height: min(70vh, 560px);
+    flex-direction: column;
+    background: var(--color-bg-base);
     color: var(--color-text-primary);
-    font-size: var(--text-sm);
-    padding: var(--space-1) var(--space-4) var(--space-3);
-    opacity: 0.7;
+    font-family: var(--font-sans);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: 0 8px 24px var(--color-shadow);
+    overflow: hidden;
 }
+.ask-box.active { display: flex; }
+.ask-head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-2) var(--space-2) var(--space-4);
+}
+.ask-quote {
+    flex: 1;
+    min-width: 0;
+    padding-top: 3px;
+    font-size: var(--text-sm);
+    font-style: italic;
+    color: var(--color-text-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.ask-close {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border: none;
+    background: none;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    cursor: pointer;
+}
+.ask-close:hover { background: var(--color-highlight-soft); color: var(--color-text-primary); }
+.ask-thread {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 var(--space-4);
+    border-top: 1px solid var(--color-border);
+}
+.ask-turn { padding: var(--space-3) 0; }
+.ask-turn + .ask-turn { border-top: 1px solid var(--color-border); }
+.ask-question { margin: 0 0 var(--space-1); font-size: var(--text-sm); font-weight: 600; color: var(--color-text-secondary); }
+.ask-answer { font-size: var(--text-sm); line-height: 1.6; }
+.ask-answer p, .ask-answer ul, .ask-answer ol { margin: 0 0 var(--space-2); }
+.ask-answer > :last-child { margin-bottom: 0; }
+.ask-answer ul, .ask-answer ol { padding-left: 1.25em; }
+.ask-answer code { font-family: var(--font-mono); font-size: 0.9em; }
+.ask-answer--thinking, .ask-answer--error { color: var(--color-text-muted); }
 /* One quiet loading pattern: the word plus an ellipsis that fills in. */
-.thinking-animation::after {
+.ask-answer--thinking::after {
     content: '…';
     display: inline-block;
     width: 1.2em;
@@ -559,9 +565,51 @@ html.pointer-idle, html.pointer-idle * { cursor: none !important; }
     to   { width: 1.2em; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .thinking-animation::after { animation: none; }
+    .ask-answer--thinking::after { animation: none; }
 }
-.search-response--error { color: var(--color-text-muted); font-style: italic; }
+.ask-retry {
+    margin-left: var(--space-2);
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--color-accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.ask-form {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+    border-top: 1px solid var(--color-border);
+}
+.ask-input {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-2) var(--space-1);
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-sm);
+}
+.ask-input:focus { outline: none; }
+.ask-input::placeholder { color: var(--color-text-muted); }
+.ask-send {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 50%;
+    background: var(--color-accent);
+    color: var(--color-bg-base);
+    cursor: pointer;
+}
+.ask-send:hover { background: var(--color-accent-hover); }
+.ask-send:disabled { opacity: 0.35; cursor: default; }
 
 /* ============================================================
    Paginated reading mode — chapter HTML flows into column-width
@@ -777,24 +825,20 @@ html.vertical .running-head { text-align: right; }
         left: -100vw;
         padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
     }
-    .search-overlay {
+    .ask-box {
         position: fixed;
         left: 0;
         right: 0;
-        bottom: 0;
         top: auto;
-    }
-    .search-container,
-    .search-container.expanded {
         width: 100%;
+        max-height: 60dvh;
+        border-width: 1px 0 0;
         border-radius: var(--radius-lg) var(--radius-lg) 0 0;
         box-shadow: 0 -4px 16px var(--color-shadow);
         padding-bottom: env(safe-area-inset-bottom, 0px);
     }
-    .search-input-container { padding: var(--space-3); }
-    .search-input { font-size: var(--text-base); padding: var(--space-2) var(--space-3); }
-    .search-response-container.active { max-height: 45dvh; }
-    .search-response { font-size: var(--text-base); }
+    .ask-answer, .ask-input { font-size: var(--text-base); }   /* 16px: phones don't zoom into the field */
+    .ask-close, .ask-send { width: 40px; height: 40px; }
 }
 
 /* "Finished <title>?" offer, shown once near the end of a book. */

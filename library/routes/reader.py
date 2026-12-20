@@ -4,6 +4,7 @@ import mimetypes
 import os
 import zipfile
 
+import llm_caller
 from flask import (
     Blueprint,
     Response,
@@ -18,7 +19,6 @@ from flask import (
 )
 from flask_login import current_user
 
-from ..llm_caller import LLMCaller, LLMError
 from ..models import Bookmark, BookProgressChoice, _utcnow, db
 from ..utils import (
     display_author,
@@ -42,19 +42,6 @@ read_blueprint = Blueprint("read_routes", __name__)
 # Fraction of the opening section you must scroll past for a book to count as
 # started.
 STARTED_POSITION = 0.02
-
-llm_caller = LLMCaller()
-
-
-def _llm_response(payload_key: str, fn, *args):
-    try:
-        return jsonify({payload_key: fn(*args)})
-    except LLMError as e:
-        current_app.logger.error(f"LLM call failed: {e}")
-        if "LLM_API_KEY" in str(e):
-            return jsonify({"error": "AI help isn't set up on this library."}), 503
-        return jsonify({"error": "Couldn't get an answer just now. Try again."}), 502
-
 
 @read_blueprint.route("/read/<filename>")
 def read_book(filename):
@@ -274,27 +261,57 @@ def tag_finished(filename):
     return jsonify({"message": "Marked as finished"})
 
 
-@read_blueprint.route("/ask_question", methods=["POST"])
+# Ask: what the selection means, or the reader's questions about it, answered
+# by the stack's model (llm-caller: LLM_API_KEY, LLM_MODEL, LLM_BASE_URL).
+ASK_SYSTEM = (
+    "You help someone reading a book understand a selection. You get the "
+    "selected text and the paragraph it's in; they may then ask about it.\n"
+    "Answer their questions about the selection clearly and as concisely as "
+    "you can. Before they ask anything, do exactly one of:\n"
+    "- If it is not in English: give the English translation, then a "
+    "short note on anything a translation loses.\n"
+    "- If it is a single word or short phrase in English: define it as it "
+    "is used here, in one or two sentences.\n"
+    "- If it is a longer English passage: explain what it means and any "
+    "reference or allusion a reader might miss, in at most three sentences.\n"
+    "No preamble, no restating the selection."
+)
+ASK_HISTORY = 8  # earlier exchanges sent with a question
+
+
+def ask_messages(text: str, context: str, history: list, question: str) -> list[dict]:
+    """The conversation so far as the model's messages: the selection and its
+    paragraph first, then each question and its answer, then this question.
+    Malformed or empty exchanges from the page are left out."""
+    turns = [(str(t.get("question") or "").strip(), str(t.get("answer") or "").strip())
+             for t in history if isinstance(t, dict)]
+    turns = [(q, a) for i, (q, a) in enumerate(turns) if a and (q or i == 0)][-ASK_HISTORY:]
+    messages = []
+    for q, a in turns + [(question, None)]:
+        opening = "" if messages else f"Selection: {text}\nParagraph: {context}"
+        messages.append({"role": "user", "content": "\n\n".join(part for part in (opening, q and f"Question: {q}") if part)})
+        if a is not None:
+            messages.append({"role": "assistant", "content": a})
+    return messages
+
+
+@read_blueprint.route("/ask", methods=["POST"])
 @json_login_required
-def ask_question():
-    """Handle questions about highlighted text."""
-    data = request.get_json()
-    context = data.get("context", "")
-    question = data.get("question", "")
-
-    if not context or not question:
-        return jsonify({"error": "Select some text and type a question."}), 400
-
-    return _llm_response("answer", llm_caller.ask_question, context, question)
-
-
-@read_blueprint.route("/explain", methods=["POST"])
-@json_login_required
-def explain():
-    """Define, translate or gloss the selected text (one action for all three)."""
+def ask():
+    """What the selected text means, or the answer to a question about it."""
     data = request.get_json() or {}
     text = (data.get("text") or "").strip()
-    context = data.get("context", "")
+    question = (data.get("question") or "").strip()
     if not text:
-        return jsonify({"error": "Select some text to explain."}), 400
-    return _llm_response("explanation", llm_caller.explain, text, context)
+        return jsonify({"error": "Select some text to ask about."}), 400
+    if not llm_caller.enabled():
+        return jsonify({"error": "AI help isn't set up on this library."}), 503
+    history = data.get("history") if isinstance(data.get("history"), list) else []
+    messages = ask_messages(text, data.get("context", ""), history, question)
+    try:
+        # Room for a local model's thinking as well as the answer: the prompt keeps the answer short.
+        message = llm_caller.complete(system=ASK_SYSTEM, messages=messages, max_tokens=2000, temperature=0.7)
+    except llm_caller.LLMError as e:
+        current_app.logger.error(f"Ask failed: {e}")
+        return jsonify({"error": "Couldn't get an answer just now."}), 502
+    return jsonify({"answer": llm_caller.text(message)})
