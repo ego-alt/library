@@ -569,7 +569,6 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "annotated-types" },
-    { name = "anthropic" },
     { name = "anyio" },
     { name = "beautifulsoup4" },
     { name = "blinker" },
@@ -622,7 +621,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "annotated-types", specifier = "==0.7.0" },
-    { name = "anthropic", specifier = "==0.45.2" },
     { name = "anyio", specifier = "==4.8.0" },
     { name = "beautifulsoup4", specifier = "==4.12.3" },
     { name = "blinker", specifier = "==1.9.0" },
@@ -764,7 +762,7 @@ wheels = [
 [[package]]
 name = "llm-caller"
 version = "0.1.0"
-source = { git = "https://github.com/ego-alt/llm-caller?rev=main#e2b83b81740df735dc72b9354ed117b7268450c1" }
+source = { git = "https://github.com/ego-alt/llm-caller?rev=main#bec1ef87cbfad1db320b0416b4acc4205d703214" }
 dependencies = [
     { name = "anthropic" },
 ]
