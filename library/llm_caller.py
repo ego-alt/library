@@ -1,14 +1,19 @@
-import os
+"""The reading aids' prompts, over the shared llm-caller transport.
+
+The transport itself (client, model, endpoint) lives in the llm-caller
+package and is configured entirely by environment variables, so the same
+code runs against the local server and against the Anthropic API.
+"""
 
 import anthropic
 
+import llm_caller as llm
 
-class LLMError(Exception):
-    """Raised when a Claude API call fails."""
+# Re-exported so routes can catch it without knowing about the package.
+LLMError = llm.LLMError
 
 
 class LLMCaller:
-    MODEL = "claude-sonnet-4-6"
     DEFAULT_TEMPERATURE = 0.7
 
     def __init__(self):
@@ -17,10 +22,7 @@ class LLMCaller:
     @property
     def client(self) -> anthropic.Anthropic:
         if self._client is None:
-            api_key = os.getenv("ANTHROPIC_API_KEY")
-            if not api_key:
-                raise LLMError("ANTHROPIC_API_KEY is not set")
-            self._client = anthropic.Anthropic(api_key=api_key)
+            self._client = llm.client()
         return self._client
 
     def _call_api(
@@ -32,7 +34,7 @@ class LLMCaller:
     ) -> str:
         try:
             message = self.client.messages.create(
-                model=self.MODEL,
+                model=llm.model(),
                 max_tokens=max_tokens,
                 temperature=temperature,
                 system=system,
@@ -67,4 +69,3 @@ class LLMCaller:
         )
         user_content = f"Selection: {text}\nContext: {context}"
         return self._call_api(system=system, user_content=user_content, max_tokens=400)
-

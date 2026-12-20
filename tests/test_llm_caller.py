@@ -15,6 +15,7 @@ def _fake_message(text: str):
 
 
 def test_call_api_returns_text_from_response(monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "test-model")
     caller = LLMCaller()
     fake_client = MagicMock()
     fake_client.messages.create.return_value = _fake_message("hi there")
@@ -26,13 +27,14 @@ def test_call_api_returns_text_from_response(monkeypatch):
 
 
 def test_missing_api_key_raises_llm_error(monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
     caller = LLMCaller()
-    with pytest.raises(LLMError, match="ANTHROPIC_API_KEY"):
+    with pytest.raises(LLMError, match="LLM_API_KEY"):
         _ = caller.client
 
 
-def test_anthropic_sdk_error_is_wrapped_as_llm_error():
+def test_anthropic_sdk_error_is_wrapped_as_llm_error(monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "test-model")
     caller = LLMCaller()
     fake_client = MagicMock()
     fake_client.messages.create.side_effect = anthropic.AnthropicError("boom")
@@ -42,7 +44,8 @@ def test_anthropic_sdk_error_is_wrapped_as_llm_error():
         caller._call_api(system="s", user_content="u")
 
 
-def test_explain_passes_text_and_context():
+def test_explain_passes_text_and_context(monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "test-model")
     caller = LLMCaller()
     fake_client = MagicMock()
     fake_client.messages.create.return_value = _fake_message("a definition")
@@ -75,7 +78,7 @@ def test_ai_reports_missing_api_key_plainly(standard_client, monkeypatch):
     from library.routes import reader as reader_module
 
     def no_key(*a, **kw):
-        raise LLMError("ANTHROPIC_API_KEY is not set")
+        raise LLMError("LLM_API_KEY is not set")
 
     monkeypatch.setattr(reader_module.llm_caller, "explain", no_key)
     r = standard_client.post("/explain", json={"text": "x", "context": "y"})

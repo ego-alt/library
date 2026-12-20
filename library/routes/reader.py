@@ -51,7 +51,7 @@ def _llm_response(payload_key: str, fn, *args):
         return jsonify({payload_key: fn(*args)})
     except LLMError as e:
         current_app.logger.error(f"LLM call failed: {e}")
-        if "ANTHROPIC_API_KEY" in str(e):
+        if "LLM_API_KEY" in str(e):
             return jsonify({"error": "AI help isn't set up on this library."}), 503
         return jsonify({"error": "Couldn't get an answer just now. Try again."}), 502
 

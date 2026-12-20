@@ -13,7 +13,7 @@ from library.models import Book, db
 @pytest.fixture
 def file_backed_app(tmp_path, monkeypatch):
     """An app with an on-disk SQLite DB so backup-db has something real to copy."""
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setenv("LLM_API_KEY", "test")
     book_dir = tmp_path / "books"
     book_dir.mkdir()
     db_path = tmp_path / "library.db"
@@ -75,7 +75,7 @@ def test_backup_db_rotates_to_keep(file_backed_app, tmp_path):
 
 
 def test_backup_db_refuses_in_memory_database(tmp_path, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setenv("LLM_API_KEY", "test")
     book_dir = tmp_path / "books"
     book_dir.mkdir()
     app = create_app({
