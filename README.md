@@ -24,7 +24,7 @@ A personal EPUB library and reader for the home stack: covers hung on a warmly l
 - **Search and filter** across titles, authors, genres and tags; *Unread*, *Reading* and *Finished*.
 - **The reader**: continuous scroll or two-page spreads, no toolbars while you read, the chapter and time left in the margins. Text size, spacing, width and four themes (Day, Sepia, Night, Black) under `Aa`.
 - **Footnotes** open beside their marker, and any jump inside the book offers a way back.
-- **Ask and Explain**: select text to ask about it, or for a definition or translation in context (Claude; needs `LLM_API_KEY`).
+- **Ask**: select text and Ask (or press A) for what it means in context, a definition, translation or gloss, then ask your own question about it in the same box (the stack's model on the Mac mini, through [llm-caller](https://github.com/ego-alt/llm-caller)).
 - **Read aloud** with your device's own voices (free, no account): the sentence being read is highlighted, and the pages turn or scroll to keep up. English, Mandarin and Cantonese, each from the book's language tags; a book's Chinese can be set to read as Mandarin or Cantonese, and each language's voice chosen, under `Aa`. Tap a sentence to read from there; `L` starts and pauses.
 - **Vertical text** for Chinese and Japanese books (直排): lines top to bottom, right to left, pages turning leftwards, with one- and two-digit numbers upright. On by default when the book asks for it, and set per book under `Aa`.
 - **Your place everywhere**: progress syncs across devices, and the paragraph you stopped at is marked when you return.
@@ -71,9 +71,8 @@ Tests and lint: `uv run pytest` and `uvx ruff check .`
 |---|---|
 | `SECRET_KEY` | Signs sessions (required) |
 | `BOOK_DIR` | Where the EPUBs live (must exist) |
-| `LLM_API_KEY` | Turns on Ask and Explain (optional; any value works) |
-| `LLM_MODEL` | Model id for Ask and Explain, e.g. `qwen4-35b-a3b` |
-| `LLM_BASE_URL` | Endpoint override for the local server (optional) |
+| `LLM_API_KEY`, `LLM_MODEL` | Turn on Ask: the model server's key and the model it serves, e.g. `qwen4-35b-a3b` (optional) |
+| `LLM_BASE_URL` | The model server, e.g. the mini's `http://100.121.233.21:8000` |
 | `TRASH_RETENTION_DAYS` | How long deleted books are kept (default 30) |
 | `COMIC_DIR` | Where comics live (default `instance/comics`) |
 | `COMICVINE_API_KEY`, `METRON_USERNAME`, `METRON_PASSWORD` | Metadata, if not set in the app |
