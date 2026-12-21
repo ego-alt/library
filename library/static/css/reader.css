@@ -542,6 +542,7 @@ html.pointer-idle, html.pointer-idle * { cursor: none !important; }
     padding: 0 var(--space-4);
     border-top: 1px solid var(--color-border);
 }
+.ask-thread:empty { display: none; }
 .ask-turn { padding: var(--space-3) 0; }
 .ask-turn + .ask-turn { border-top: 1px solid var(--color-border); }
 .ask-question { margin: 0 0 var(--space-1); font-size: var(--text-sm); font-weight: 600; color: var(--color-text-secondary); }

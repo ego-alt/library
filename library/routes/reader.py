@@ -266,33 +266,25 @@ def tag_finished(filename):
 # Ask: what the selection means, or the reader's questions about it, answered
 # by the stack's model (llm-caller: LLM_API_KEY, LLM_MODEL, LLM_BASE_URL).
 ASK_SYSTEM = (
-    "You help someone reading a book understand a selection. You get the "
-    "selected text and the paragraph it's in; they may then ask about it.\n"
-    "Answer their questions about the selection clearly and as concisely as "
-    "you can. Before they ask anything, do exactly one of:\n"
-    "- If it is not in English: give the English translation, then a "
-    "short note on anything a translation loses.\n"
-    "- If it is a single word or short phrase in English: define it as it "
-    "is used here, in one or two sentences.\n"
-    "- If it is a longer English passage: explain what it means and any "
-    "reference or allusion a reader might miss, in at most three sentences.\n"
-    "No preamble, no restating the selection."
+    "You help someone reading a book. You get the text they selected, the "
+    "paragraph it's in, and their question about it. Answer clearly and as "
+    "concisely as you can, with no preamble and without restating the selection."
 )
 ASK_HISTORY = 8  # earlier exchanges sent with a question
 ASK_TIMEOUT = 30  # seconds without new words before giving up: someone is waiting, mid-page
 
 
 def ask_messages(text: str, context: str, history: list, question: str) -> list[dict]:
-    """The conversation so far as the model's messages: the selection and its
-    paragraph first, then each question and its answer, then this question.
+    """The conversation so far as the model's messages: each question and its
+    answer, then this question, the first with the selection and its paragraph.
     Malformed or empty exchanges from the page are left out."""
     turns = [(str(t.get("question") or "").strip(), str(t.get("answer") or "").strip())
              for t in history if isinstance(t, dict)]
-    turns = [(q, a) for i, (q, a) in enumerate(turns) if a and (q or i == 0)][-ASK_HISTORY:]
+    turns = [(q, a) for q, a in turns if q and a][-ASK_HISTORY:]
     messages = []
     for q, a in turns + [(question, None)]:
-        opening = "" if messages else f"Selection: {text}\nParagraph: {context}"
-        messages.append({"role": "user", "content": "\n\n".join(part for part in (opening, q and f"Question: {q}") if part)})
+        opening = "" if messages else f"Selection: {text}\nParagraph: {context}\n\n"
+        messages.append({"role": "user", "content": f"{opening}Question: {q}"})
         if a is not None:
             messages.append({"role": "assistant", "content": a})
     return messages
@@ -301,8 +293,8 @@ def ask_messages(text: str, context: str, history: list, question: str) -> list[
 @read_blueprint.route("/ask", methods=["POST"])
 @json_login_required
 def ask():
-    """What the selected text means, or the answer to a question about it,
-    streamed as the model writes it: server-sent events of {"text"} pieces, then
+    """The answer to the reader's question about the selected text, streamed as
+    the model writes it: server-sent events of {"text"} pieces, then
     {"done": true}, or {"error"} if it stops part way. A model that fails before
     its first words is a plain 502."""
     data = request.get_json() or {}
@@ -310,6 +302,8 @@ def ask():
     question = (data.get("question") or "").strip()
     if not text:
         return jsonify({"error": "Select some text to ask about."}), 400
+    if not question:
+        return jsonify({"error": "Type a question."}), 400
     if not llm_caller.enabled():
         return jsonify({"error": "AI help isn't set up on this library."}), 503
     history = data.get("history") if isinstance(data.get("history"), list) else []

@@ -626,9 +626,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Add selection menu
     const selectionMenu = document.createElement('div');
     selectionMenu.className = 'selection-menu';
-    // One action: Ask opens a box that says what the selection means (defines
-    // a word, translates foreign text or glosses a passage; the server picks)
-    // and takes a question of your own.
+    // One action: Ask opens a box for your question about the selection.
     selectionMenu.innerHTML = `
         <button class="ask-button" title="Ask about this (A)">
             ${icon('message-circle')}<span>Ask</span>
@@ -1510,7 +1508,7 @@ function openAsk(tempHighlight) {
     box.querySelector('.ask-input').value = '';
     box.classList.add('active');
     placeAsk();
-    askModel('');
+    box.querySelector('.ask-input').focus();
 }
 
 function closeAsk() {
@@ -1522,16 +1520,15 @@ function closeAsk() {
     selectedRange = null;
 }
 
-// One exchange: the question (none for the first, "what does this mean?"),
-// then the answer, written in as the model writes it, or what went wrong and a
-// way to try again.
+// One exchange: the question, then the answer, written in as the model writes
+// it, or what went wrong and a way to try again.
 async function askModel(question) {
     const state = askState;
     if (!state || state.pending) return;
     const thread = document.querySelector('.ask-thread');
     const send = document.querySelector('.ask-send');
     const turn = el('div', 'ask-turn');
-    if (question) turn.append(el('p', 'ask-question', question));
+    turn.append(el('p', 'ask-question', question));
     const answer = turn.appendChild(el('div', 'ask-answer ask-answer--thinking', 'Thinking'));
     thread.append(turn);
     state.pending = send.disabled = true;
