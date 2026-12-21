@@ -1,3 +1,4 @@
+import itertools
 import json
 import logging
 import mimetypes
@@ -54,7 +55,8 @@ def read_book(filename):
     # The version keys the browser's offline copy of the book, so it changes
     # whenever the EPUB is rewritten.
     return render_template(
-        "reader.html", book=book, book_version=book_mtime(book) or 0, finished=finished
+        "reader.html", book=book, book_version=book_mtime(book) or 0, finished=finished,
+        ask=llm_caller.enabled(),
     )
 
 
@@ -277,6 +279,7 @@ ASK_SYSTEM = (
     "No preamble, no restating the selection."
 )
 ASK_HISTORY = 8  # earlier exchanges sent with a question
+ASK_TIMEOUT = 30  # seconds without new words before giving up: someone is waiting, mid-page
 
 
 def ask_messages(text: str, context: str, history: list, question: str) -> list[dict]:
@@ -298,7 +301,10 @@ def ask_messages(text: str, context: str, history: list, question: str) -> list[
 @read_blueprint.route("/ask", methods=["POST"])
 @json_login_required
 def ask():
-    """What the selected text means, or the answer to a question about it."""
+    """What the selected text means, or the answer to a question about it,
+    streamed as the model writes it: server-sent events of {"text"} pieces, then
+    {"done": true}, or {"error"} if it stops part way. A model that fails before
+    its first words is a plain 502."""
     data = request.get_json() or {}
     text = (data.get("text") or "").strip()
     question = (data.get("question") or "").strip()
@@ -307,11 +313,25 @@ def ask():
     if not llm_caller.enabled():
         return jsonify({"error": "AI help isn't set up on this library."}), 503
     history = data.get("history") if isinstance(data.get("history"), list) else []
-    messages = ask_messages(text, data.get("context", ""), history, question)
+    pieces = llm_caller.stream(system=ASK_SYSTEM, messages=ask_messages(text, data.get("context", ""), history, question),
+                               timeout=ASK_TIMEOUT)
     try:
-        # Room for a local model's thinking as well as the answer: the prompt keeps the answer short.
-        message = llm_caller.complete(system=ASK_SYSTEM, messages=messages, max_tokens=2000, temperature=0.7)
+        first = next(pieces, "")
     except llm_caller.LLMError as e:
         current_app.logger.error(f"Ask failed: {e}")
         return jsonify({"error": "Couldn't get an answer just now."}), 502
-    return jsonify({"answer": llm_caller.text(message)})
+
+    def events():
+        try:
+            for piece in itertools.chain([first], pieces):
+                if piece:
+                    yield f"data: {json.dumps({'text': piece})}\n\n"
+            yield 'data: {"done": true}\n\n'
+        except llm_caller.LLMError as e:
+            current_app.logger.error(f"Ask stopped part way: {e}")
+            yield f"data: {json.dumps({'error': 'The answer stopped part way.'})}\n\n"
+        finally:
+            pieces.close()   # the reader closed the box: the model stops writing
+
+    return Response(stream_with_context(events()), mimetype="text/event-stream",
+                    headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

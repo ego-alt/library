@@ -24,6 +24,7 @@ def book_dir(tmp_path):
 @pytest.fixture
 def app(book_dir, monkeypatch):
     """A Flask app wired to an in-memory SQLite and a temp BOOK_DIR."""
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:9")   # nothing listens there
     monkeypatch.setenv("LLM_API_KEY", "test-key-not-used")
     monkeypatch.setenv("LLM_MODEL", "test-model")
     app = create_app({

@@ -659,7 +659,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // With text selected, A asks about it. No modifier, so the browser's own
     // shortcuts keep working.
     document.addEventListener('keydown', (e) => {
-        if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
+        if (!window.ASK || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
         if (e.key.toLowerCase() !== 'a') return;
         const selection = window.getSelection();
         if (!selection.rangeCount || !selection.toString().trim()) return;
@@ -699,7 +699,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const inBook = selection.rangeCount
             && document.getElementById('chapter-content').contains(selection.getRangeAt(0).commonAncestorContainer);
 
-        if (!selection.rangeCount || !selectedString || !inBook) {
+        if (!window.ASK || !selection.rangeCount || !selectedString || !inBook) {
             selectionMenu.classList.remove('active');
             return;
         }
@@ -1523,7 +1523,8 @@ function closeAsk() {
 }
 
 // One exchange: the question (none for the first, "what does this mean?"),
-// then the answer, or what went wrong and a way to try again.
+// then the answer, written in as the model writes it, or what went wrong and a
+// way to try again.
 async function askModel(question) {
     const state = askState;
     if (!state || state.pending) return;
@@ -1536,31 +1537,79 @@ async function askModel(question) {
     state.pending = send.disabled = true;
     showTurn(turn);
 
-    let reply;
+    let written = '', error = null, finished = false, frame = 0;
+    const show = () => {
+        frame = 0;
+        answer.className = 'ask-answer';
+        answer.replaceChildren(renderAnswer(written));
+        placeAsk();
+    };
     try {
         const response = await fetch(appUrl('/ask'), {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({text: state.text, context: state.context, question, history: state.turns}),
         });
-        reply = await response.json().catch(() => ({}));
+        if (!(response.headers.get('Content-Type') || '').startsWith('text/event-stream')) {
+            error = (await response.json().catch(() => ({}))).error || "Couldn't get an answer just now.";
+        } else {
+            for await (const event of answerEvents(response)) {
+                if (askState !== state) return;    // closed: leaving the loop ends the request
+                if (event.text) {
+                    written += event.text;
+                    frame ||= requestAnimationFrame(show);
+                }
+                error = event.error || error;
+                finished ||= Boolean(event.done);
+            }
+            if (!finished && !error) error = 'The answer stopped part way.';
+        }
     } catch {
-        reply = {error: "Couldn't reach the library. Check your connection."};
+        error = "Couldn't reach the library. Check your connection.";
     }
-    if (askState !== state) return;    // closed meanwhile
+    if (askState !== state) return;
+    cancelAnimationFrame(frame);
     state.pending = send.disabled = false;
-    if (reply.answer) {
-        state.turns.push({question, answer: reply.answer});
-        answer.className = 'ask-answer';
-        answer.replaceChildren(renderAnswer(reply.answer));
-    } else {
+    if (written) show();
+    if (error) {
         const retry = el('button', 'ask-retry', 'Try again');
         retry.type = 'button';
         retry.onclick = () => { turn.remove(); askModel(question); };
-        answer.className = 'ask-answer ask-answer--error';
-        answer.replaceChildren(el('span', '', reply.error || "Couldn't get an answer just now."), retry);
+        const note = el('p', 'ask-answer--error', error);
+        note.append(retry);
+        if (written) {
+            answer.append(note);
+        } else {
+            answer.className = 'ask-answer';
+            answer.replaceChildren(note);
+        }
+    } else {
+        state.turns.push({question, answer: written});
     }
     showTurn(turn);
+}
+
+// A streamed answer's server-sent events, parsed: {text} pieces, then {done}
+// or {error}. Stopping early cancels the response, which ends the request.
+async function* answerEvents(response) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+        for (;;) {
+            const {value, done} = await reader.read();
+            if (done) return;
+            buffer += decoder.decode(value, {stream: true});
+            let end;
+            while ((end = buffer.indexOf('\n\n')) >= 0) {
+                const line = buffer.slice(0, end);
+                buffer = buffer.slice(end + 2);
+                if (line.startsWith('data: ')) yield JSON.parse(line.slice(6));
+            }
+        }
+    } finally {
+        reader.cancel().catch(() => {});
+    }
 }
 
 // Keep the box where it fits as it grows, and its newest exchange in view.

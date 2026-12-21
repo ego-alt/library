@@ -1,36 +1,44 @@
-"""Ask: what a selection means, or the reader's question about it. The model
-is faked (llm_caller.complete), so these tests never make a real network call."""
+"""Ask: what a selection means, or the reader's question about it, streamed.
+The model is faked (llm_caller.stream), so these tests make no real call."""
 
-from types import SimpleNamespace
+import json
 
 import llm_caller
 import pytest
 from llm_caller import LLMError
 
+from library.routes import reader
+
 
 @pytest.fixture
 def sent(monkeypatch):
-    """What /ask sends to the model; it answers "a definition"."""
+    """What /ask sends to the model, which writes "a definition" in two pieces."""
     calls = []
 
-    def complete(**kw):
+    def stream(**kw):
         calls.append(kw)
-        return SimpleNamespace(content=[SimpleNamespace(type="thinking", thinking="…"), SimpleNamespace(type="text", text="a definition")])
+        yield from ("a ", "definition")
 
-    monkeypatch.setattr(llm_caller, "complete", complete)
+    monkeypatch.setattr(llm_caller, "stream", stream)
     return calls
 
 
-def test_ask_answers_with_the_models_text(standard_client, sent):
+def events(response):
+    assert response.mimetype == "text/event-stream"
+    return [json.loads(line.removeprefix("data: ")) for line in response.get_data(as_text=True).split("\n\n") if line]
+
+
+def test_ask_streams_the_models_answer(standard_client, sent):
     r = standard_client.post("/ask", json={"text": " ephemeral ", "context": "a joy, ephemeral as snow"})
-    assert r.status_code == 200 and r.get_json() == {"answer": "a definition"}
-    content = sent[0]["messages"][0]["content"]
-    assert content == "Selection: ephemeral\nParagraph: a joy, ephemeral as snow"
+    assert r.status_code == 200 and events(r) == [{"text": "a "}, {"text": "definition"}, {"done": True}]
+    assert r.headers["X-Accel-Buffering"] == "no", "nginx passes the pieces on as they come"
+    assert sent[0]["messages"] == [{"role": "user", "content": "Selection: ephemeral\nParagraph: a joy, ephemeral as snow"}]
+    assert sent[0]["timeout"] == reader.ASK_TIMEOUT and "temperature" not in sent[0]
 
 
 def test_a_question_carries_the_exchange_so_far(standard_client, sent):
     history = [{"question": "", "answer": "A sailing ship."}, {"question": "how big?", "answer": "Three masts."}]
-    standard_client.post("/ask", json={"text": "barque", "context": "the barque sailed", "question": " where from? ", "history": history})
+    standard_client.post("/ask", json={"text": "barque", "context": "the barque sailed", "question": " where from? ", "history": history}).get_data()
     assert sent[0]["messages"] == [
         {"role": "user", "content": "Selection: barque\nParagraph: the barque sailed"},
         {"role": "assistant", "content": "A sailing ship."},
@@ -43,42 +51,58 @@ def test_a_question_carries_the_exchange_so_far(standard_client, sent):
 def test_ask_leaves_out_what_the_page_got_wrong_and_keeps_the_selection_first(standard_client, sent):
     history = ["junk", {"question": "q?", "answer": ""}, {"question": "", "answer": "no question, not first"}]
     history += [{"question": f"q{n}", "answer": f"a{n}"} for n in range(12)]
-    standard_client.post("/ask", json={"text": "barque", "context": "c", "question": "last?", "history": history})
+    standard_client.post("/ask", json={"text": "barque", "context": "c", "question": "last?", "history": history}).get_data()
     messages = sent[0]["messages"]
-    assert len(messages) == 2 * 8 + 1, "the last 8 exchanges, then the question"
+    assert len(messages) == 2 * reader.ASK_HISTORY + 1, "the last 8 exchanges, then the question"
     assert messages[0]["content"] == "Selection: barque\nParagraph: c\n\nQuestion: q4"
     assert messages[-1] == {"role": "user", "content": "Question: last?"}
 
 
 def test_ask_prompt_covers_all_three_cases(standard_client, sent):
-    standard_client.post("/ask", json={"text": "Weltschmerz", "context": "a mood of Weltschmerz"})
+    standard_client.post("/ask", json={"text": "Weltschmerz", "context": "a mood of Weltschmerz"}).get_data()
     for phrase in ("not in English", "single word", "longer English passage"):
         assert phrase in sent[0]["system"]
 
 
-def test_ask_returns_502_when_the_model_fails(standard_client, monkeypatch):
-    def boom(**kw):
+def test_a_model_that_fails_before_its_first_words_is_a_502(standard_client, monkeypatch):
+    def stream(**kw):
         raise LLMError("provider down")
+        yield
 
-    monkeypatch.setattr(llm_caller, "complete", boom)
+    monkeypatch.setattr(llm_caller, "stream", stream)
     r = standard_client.post("/ask", json={"text": "x", "context": "foo", "question": "why?"})
     assert r.status_code == 502
     # Provider details go to the log, not to the reader.
     assert r.get_json()["error"] == "Couldn't get an answer just now."
 
 
-def test_ask_reaches_a_server_that_isnt_there_as_a_502(standard_client, monkeypatch):
-    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:9")   # nothing listens there
-    assert standard_client.post("/ask", json={"text": "x", "context": "y"}).status_code == 502
+def test_an_answer_that_stops_part_way_says_so(standard_client, monkeypatch):
+    def stream(**kw):
+        yield "Half an "
+        raise LLMError("timed out")
+
+    monkeypatch.setattr(llm_caller, "stream", stream)
+    r = standard_client.post("/ask", json={"text": "x", "context": "y"})
+    assert events(r) == [{"text": "Half an "}, {"error": "The answer stopped part way."}]
 
 
-@pytest.mark.parametrize("unset", ["LLM_API_KEY", "LLM_MODEL"])
+def test_ask_reaches_a_server_that_isnt_there_as_a_502(standard_client):
+    assert standard_client.post("/ask", json={"text": "x", "context": "y"}).status_code == 502   # conftest's address
+
+
+@pytest.mark.parametrize("unset", ["LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"])
 def test_ask_reports_not_being_set_up_plainly(standard_client, monkeypatch, unset):
     monkeypatch.delenv(unset)
-    monkeypatch.setattr(llm_caller, "complete", lambda **kw: pytest.fail("not set up: no call"))
+    monkeypatch.setattr(llm_caller, "stream", lambda **kw: pytest.fail("not set up: no call"))
     r = standard_client.post("/ask", json={"text": "x", "context": "y"})
     assert r.status_code == 503
     assert r.get_json()["error"] == "AI help isn't set up on this library."
+
+
+def test_the_reader_offers_ask_only_when_its_set_up(standard_client, book, monkeypatch):
+    assert "window.ASK = true;" in standard_client.get(f"/read/{book.filename}").get_data(as_text=True)
+    monkeypatch.delenv("LLM_MODEL")
+    assert "window.ASK = false;" in standard_client.get(f"/read/{book.filename}").get_data(as_text=True)
 
 
 def test_ask_requires_text(standard_client):
