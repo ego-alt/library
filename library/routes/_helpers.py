@@ -146,13 +146,19 @@ def get_accessible_book_or_404(filename: str) -> Book:
 
 
 def clean_tag_names(names) -> list[str]:
-    """Trimmed, non-empty tag names, each once: a repeat would break the
-    (book, tag, user) unique key."""
-    return list(dict.fromkeys(n.strip()[:50] for n in names or [] if n.strip()))
+    """Trimmed, non-empty tag names, each once whatever its case: a repeat would
+    break the (book, tag, user) unique key."""
+    cleaned = {}
+    for name in names or []:
+        if name := name.strip()[:50]:
+            cleaned.setdefault(name.lower(), name)
+    return list(cleaned.values())
 
 
 def get_or_create_tag(name: str, user_id: int) -> Tag:
-    tag = Tag.query.filter_by(name=name, user_id=user_id).first()
+    """The user's tag of this name in any case (the exact one first), else a new one."""
+    same = [t for t in Tag.query.filter_by(user_id=user_id).order_by(Tag.id) if t.name.lower() == name.lower()]
+    tag = next((t for t in same if t.name == name), same[0] if same else None)
     if tag is None:
         tag = Tag(name=name, user_id=user_id)
         db.session.add(tag)

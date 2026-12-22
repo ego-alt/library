@@ -245,6 +245,20 @@ def test_bulk_adds_a_tag_once_whatever_its_case(standard_client, book):
     assert _tags(standard_client, book.filename) == ["Noir"]
 
 
+def test_bulk_makes_no_tag_when_no_book_gets_it(standard_client, book):
+    standard_client.post("/api/books/bulk", json={"filenames": ["missing.epub"], "add_tags": ["Ghost"]})
+    standard_client.post("/api/books/bulk", json={"filenames": [book.filename], "add_tags": ["Ghost"], "remove_tags": ["ghost"]})
+    assert standard_client.get("/tags").get_json() == []
+
+
+def test_a_tag_you_have_is_reused_whatever_its_case(standard_client, book, book_dir, sample_epub_bytes):
+    other = _second_book(book_dir, sample_epub_bytes)
+    standard_client.post(f"/book_metadata/{book.filename}", json={"tags": ["Noir", "noir"]})
+    standard_client.post("/api/books/bulk", json={"filenames": [other.filename], "add_tags": ["NOIR"]})
+    assert _tags(standard_client, book.filename) == _tags(standard_client, other.filename) == ["Noir"]
+    assert standard_client.get("/tags").get_json() == ["Noir"]
+
+
 def test_bulk_sets_the_reading_status(standard_client, book, book_dir, sample_epub_bytes):
     other = _second_book(book_dir, sample_epub_bytes)
     r = standard_client.post("/api/books/bulk", json={"filenames": [book.filename, other.filename], "status": BookProgressChoice.FINISHED.value})

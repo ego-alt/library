@@ -138,8 +138,8 @@ def bulk_update():
     has, never replaced. A filename that isn't a book you can see is reported back
     rather than failing the rest."""
     data = request.get_json() or {}
-    add = clean_tag_names(data.get("add_tags"))
     drop = {t.strip().lower() for t in data.get("remove_tags") or [] if t.strip()}
+    add = clean_tag_names(data.get("add_tags"))
     status_value = data.get("status")
     if status_value is not None and status_value not in _STATUS_VALUES:
         return jsonify({"error": "Unknown reading status"}), 400
@@ -150,14 +150,13 @@ def bulk_update():
     found = {b.filename: b for b in Book.query.filter(Book.filename.in_(filenames), Book.deleted_at.is_(None))}
     books = [found[f] for f in filenames if f in found and user_can_access_book(found[f])]
     with commit_or_rollback():
-        tags = {name: get_or_create_tag(name, current_user.id) for name in add}
+        tags = {name.lower(): get_or_create_tag(name, current_user.id) for name in add if name.lower() not in drop} if books else {}
         dropped = [t.id for t in Tag.query.filter_by(user_id=current_user.id) if t.name.lower() in drop] if drop else []
         for book in books:
             have = {t.lower() for t in _list_book_tags(book.id, current_user.id)}
             for name, tag in tags.items():
-                if name.lower() not in have and name.lower() not in drop:
+                if name not in have:
                     attach_tag(book.id, tag.id, current_user.id)
-                    have.add(name.lower())
             if dropped:
                 db.session.execute(book_tags.delete().where(db.and_(
                     book_tags.c.book_id == book.id, book_tags.c.user_id == current_user.id, book_tags.c.tag_id.in_(dropped),
