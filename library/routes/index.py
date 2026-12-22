@@ -1,5 +1,5 @@
 import os
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import (
@@ -104,7 +104,7 @@ def _filtered_book_query(filters=None, view=VIEW_ALL):
     # When you last read it, from..to (dates, inclusive, in `tz`, else UTC): "what
     # did I read in 2026" is the finished view with a year's range.
     if current_user.is_authenticated and (filters.get("read_from") or filters.get("read_to")):
-        zone = filters.get("tz") or UTC
+        zone = filters.get("tz") or timezone.utc
         if start := filters.get("read_from"):
             query = query.filter(Bookmark.last_read >= datetime.combine(start, time.min, tzinfo=zone))
         if end := filters.get("read_to"):
