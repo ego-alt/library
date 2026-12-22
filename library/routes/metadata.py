@@ -157,6 +157,7 @@ def bulk_update():
             for name, tag in tags.items():
                 if name.lower() not in have and name.lower() not in drop:
                     attach_tag(book.id, tag.id, current_user.id)
+                    have.add(name.lower())
             if dropped:
                 db.session.execute(book_tags.delete().where(db.and_(
                     book_tags.c.book_id == book.id, book_tags.c.user_id == current_user.id, book_tags.c.tag_id.in_(dropped),

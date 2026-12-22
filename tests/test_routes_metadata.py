@@ -240,6 +240,11 @@ def test_bulk_adds_and_removes_tags_on_many_books(standard_client, book, book_di
     assert sorted(_tags(standard_client, other.filename)) == ["Keep", "Noir"]
 
 
+def test_bulk_adds_a_tag_once_whatever_its_case(standard_client, book):
+    standard_client.post("/api/books/bulk", json={"filenames": [book.filename], "add_tags": ["Noir", "noir"]})
+    assert _tags(standard_client, book.filename) == ["Noir"]
+
+
 def test_bulk_sets_the_reading_status(standard_client, book, book_dir, sample_epub_bytes):
     other = _second_book(book_dir, sample_epub_bytes)
     r = standard_client.post("/api/books/bulk", json={"filenames": [book.filename, other.filename], "status": BookProgressChoice.FINISHED.value})
