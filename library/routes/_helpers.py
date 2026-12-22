@@ -6,7 +6,7 @@ from flask import abort, current_app, jsonify, url_for
 from flask_login import current_user
 
 from ..choices import AccessLevelChoice, UserRoleChoice
-from ..models import Book, Bookmark, BookProgressChoice, db
+from ..models import Book, Bookmark, BookProgressChoice, Tag, book_tags, db
 from ..utils import COVER_STYLE, book_style_subset, spine_chapter_sizes
 
 
@@ -137,6 +137,27 @@ def get_accessible_book_or_404(filename: str) -> Book:
     if not user_can_access_book(book):
         abort(404, description="Book not found")
     return book
+
+
+def clean_tag_names(names) -> list[str]:
+    """Trimmed, non-empty tag names, each once: a repeat would break the
+    (book, tag, user) unique key."""
+    return list(dict.fromkeys(n.strip()[:50] for n in names or [] if n.strip()))
+
+
+def get_or_create_tag(name: str, user_id: int) -> Tag:
+    tag = Tag.query.filter_by(name=name, user_id=user_id).first()
+    if tag is None:
+        tag = Tag(name=name, user_id=user_id)
+        db.session.add(tag)
+        db.session.flush()
+    return tag
+
+
+def attach_tag(book_id: int, tag_id: int, user_id: int):
+    db.session.execute(
+        book_tags.insert().values(book_id=book_id, tag_id=tag_id, user_id=user_id)
+    )
 
 
 @contextmanager

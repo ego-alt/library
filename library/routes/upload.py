@@ -10,7 +10,7 @@ from flask_login import current_user
 
 from ..books.files import generate_filename, has_toc
 from ..books.getting import author_surname
-from ..models import Book, Tag, book_tags, db
+from ..models import Book, db
 from ..utils import (
     cover_mimetype,
     display_author,
@@ -21,8 +21,11 @@ from ..utils import (
     read_epub_cover,
 )
 from ._helpers import (
+    attach_tag,
+    clean_tag_names,
     commit_or_rollback,
     cover_url,
+    get_or_create_tag,
     json_login_required,
     user_can_access_book,
 )
@@ -183,15 +186,9 @@ def upload_book_metadata():
             )
             db.session.add(book)
             db.session.flush()
-            for name in {t.strip()[:50] for t in data.get("tags", []) if t.strip()}:
-                tag = Tag.query.filter_by(name=name, user_id=current_user.id).first()
-                if not tag:
-                    tag = Tag(name=name, user_id=current_user.id)
-                    db.session.add(tag)
-                    db.session.flush()
-                db.session.execute(book_tags.insert().values(
-                    book_id=book.id, tag_id=tag.id, user_id=current_user.id
-                ))
+            for name in clean_tag_names(data.get("tags")):
+                tag = get_or_create_tag(name, current_user.id)
+                attach_tag(book.id, tag.id, current_user.id)
     except Exception as e:
         current_app.logger.error(f"Failed to add book: {e}")
         # Put the file back so the uploader can retry.

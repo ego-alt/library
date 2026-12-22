@@ -7,10 +7,13 @@ from ..choices import AccessLevelChoice, UserRoleChoice
 from ..models import Book, Bookmark, BookProgressChoice, Tag, book_tags, db
 from ..utils import display_author, update_epub_cover
 from ._helpers import (
+    attach_tag,
     book_status,
+    clean_tag_names,
     commit_or_rollback,
     cover_url,
     get_accessible_book_or_404,
+    get_or_create_tag,
     json_login_required,
     user_can_access_book,
 )
@@ -18,27 +21,6 @@ from ._helpers import (
 metadata_blueprint = Blueprint("metadata_routes", __name__)
 
 _STATUS_VALUES = {c.value for c in BookProgressChoice}
-
-
-def _clean_tag_names(names) -> list[str]:
-    """Trimmed, non-empty tag names, each once: a repeat would break the
-    (book, tag, user) unique key."""
-    return list(dict.fromkeys(n.strip()[:50] for n in names or [] if n.strip()))
-
-
-def _get_or_create_tag(name: str, user_id: int) -> Tag:
-    tag = Tag.query.filter_by(name=name, user_id=user_id).first()
-    if tag is None:
-        tag = Tag(name=name, user_id=user_id)
-        db.session.add(tag)
-        db.session.flush()
-    return tag
-
-
-def _attach_tag(book_id: int, tag_id: int, user_id: int):
-    db.session.execute(
-        book_tags.insert().values(book_id=book_id, tag_id=tag_id, user_id=user_id)
-    )
 
 
 def _list_book_tags(book_id: int, user_id: int) -> list[str]:
@@ -100,7 +82,7 @@ def book_metadata(filename):
         ):
             book.access_level = data["access_level"]
 
-        custom_tag_names = _clean_tag_names(data.get("tags"))
+        custom_tag_names = clean_tag_names(data.get("tags"))
         status_value = data.get("status")
         if status_value is not None and status_value not in _STATUS_VALUES:
             return jsonify({"error": "Unknown reading status"}), 400
@@ -117,8 +99,8 @@ def book_metadata(filename):
                     )
                 )
                 for tag_name in custom_tag_names:
-                    tag = _get_or_create_tag(tag_name, current_user.id)
-                    _attach_tag(book.id, tag.id, current_user.id)
+                    tag = get_or_create_tag(tag_name, current_user.id)
+                    attach_tag(book.id, tag.id, current_user.id)
                 if status_value is not None:
                     _set_bookmark_status(book.id, current_user.id, status_value)
             return jsonify({"message": "Saved"})
@@ -154,7 +136,7 @@ def bulk_update():
     has, never replaced. A filename that isn't a book you can see is reported back
     rather than failing the rest."""
     data = request.get_json() or {}
-    add = _clean_tag_names(data.get("add_tags"))
+    add = clean_tag_names(data.get("add_tags"))
     drop = {t.strip().lower() for t in data.get("remove_tags") or [] if t.strip()}
     status_value = data.get("status")
     if status_value is not None and status_value not in _STATUS_VALUES:
@@ -166,13 +148,13 @@ def bulk_update():
     found = {b.filename: b for b in Book.query.filter(Book.filename.in_(filenames), Book.deleted_at.is_(None))}
     books = [found[f] for f in filenames if f in found and user_can_access_book(found[f])]
     with commit_or_rollback():
-        tags = {name: _get_or_create_tag(name, current_user.id) for name in add}
+        tags = {name: get_or_create_tag(name, current_user.id) for name in add}
         dropped = [t.id for t in Tag.query.filter_by(user_id=current_user.id) if t.name.lower() in drop] if drop else []
         for book in books:
             have = {t.lower() for t in _list_book_tags(book.id, current_user.id)}
             for name, tag in tags.items():
                 if name.lower() not in have and name.lower() not in drop:
-                    _attach_tag(book.id, tag.id, current_user.id)
+                    attach_tag(book.id, tag.id, current_user.id)
             if dropped:
                 db.session.execute(book_tags.delete().where(db.and_(
                     book_tags.c.book_id == book.id, book_tags.c.user_id == current_user.id, book_tags.c.tag_id.in_(dropped),
