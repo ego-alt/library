@@ -106,3 +106,19 @@ def test_the_shelf_opens_on_the_tab_you_were_last_on(standard_client, standard_u
     assert _view(standard_client.get("/").data.decode()) == "finished"
     standard_client.set_cookie("shelf_view_books", "nonsense")
     assert _view(standard_client.get("/").data.decode()) == "reading"
+
+
+def test_books_carry_when_you_last_read_them_and_filter_by_it(standard_client, standard_user, book_dir):
+    """"What did I read in 2026": the finished view, a year's range, and its count."""
+    this_year = _add_book(book_dir, "a.epub", "This Year")
+    last_year = _add_book(book_dir, "b.epub", "Last Year")
+    _add_book(book_dir, "c.epub", "Never Opened")
+    for book, when in ((this_year, datetime(2026, 3, 1, 12, tzinfo=timezone.utc)), (last_year, datetime(2025, 12, 31, 23, tzinfo=timezone.utc))):
+        db.session.add(Bookmark(user_id=standard_user.id, book_id=book.id, status=BookProgressChoice.FINISHED, last_read=when))
+    db.session.commit()
+    r = standard_client.get("/load_more/0?view=finished&read_from=2026-01-01&read_to=2026-12-31")
+    assert [(b["title"], b["last_read"]) for b in r.get_json()] == [("This Year", "2026-03-01T12:00:00+00:00")]
+    assert r.headers["X-Total-Count"] == "1"
+    every = {b["title"]: b["last_read"] for b in standard_client.get("/load_more/0?view=all").get_json()}
+    assert every["Never Opened"] is None and every["Last Year"].startswith("2025-12-31")
+    assert standard_client.get("/load_more/0?read_from=last year").status_code == 400

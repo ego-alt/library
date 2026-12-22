@@ -1,5 +1,5 @@
 import os
-from datetime import timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from flask import (
     Blueprint,
@@ -100,6 +100,14 @@ def _filtered_book_query(filters=None, view=VIEW_ALL):
     if not filters:
         return query
 
+    # When you last read it, from..to (UTC dates, inclusive): "what did I read in
+    # 2026" is the finished view with a year's range.
+    if current_user.is_authenticated and (filters.get("read_from") or filters.get("read_to")):
+        if start := filters.get("read_from"):
+            query = query.filter(Bookmark.last_read >= datetime.combine(start, time.min, tzinfo=UTC))
+        if end := filters.get("read_to"):
+            query = query.filter(Bookmark.last_read < datetime.combine(end + timedelta(days=1), time.min, tzinfo=UTC))
+
     if q := filters.get("q"):
         for word in q.split():
             pattern = f"%{word}%"
@@ -135,13 +143,13 @@ def get_covers(offset=0, limit=BOOKS_PER_LOAD, filters=None, view=VIEW_ALL):
     if current_user.is_authenticated:
         rows = (
             query.add_columns(
-                Bookmark.status, Bookmark.chapter_index, Bookmark.position
+                Bookmark.status, Bookmark.chapter_index, Bookmark.position, Bookmark.last_read
             )
             .offset(offset).limit(limit).all()
         )
     else:
         books = query.offset(offset).limit(limit).all()
-        rows = [(book, None, None, None) for book in books]
+        rows = [(book, None, None, None, None) for book in books]
 
     return [
         {
@@ -152,8 +160,9 @@ def get_covers(offset=0, limit=BOOKS_PER_LOAD, filters=None, view=VIEW_ALL):
             "access_level": book.access_level,
             "progress": _progress(book, status, chapter, position),
             "finished": status == BookProgressChoice.FINISHED,
+            "last_read": last_read.isoformat(timespec="seconds") if last_read and status else None,
         }
-        for book, status, chapter, position in rows
+        for book, status, chapter, position, last_read in rows
     ]
 
 
@@ -206,6 +215,12 @@ def index():
 def load_more(offset):
     q = (request.args.get("q") or "").strip()
     filters = {"q": q} if q else {}
+    for key in ("read_from", "read_to"):
+        if value := request.args.get(key):
+            try:
+                filters[key] = date.fromisoformat(value)
+            except ValueError:
+                return jsonify({"error": "Give dates as YYYY-MM-DD."}), 400
     view = _requested_view()
     images = get_covers(offset, BOOKS_PER_LOAD, filters, view=view)
     response = jsonify(images)
