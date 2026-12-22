@@ -235,6 +235,10 @@ def test_path_mapping(app):
     assert clients.map_path("/downloadsother/x") == "/downloadsother/x"
 
 
+def _qbittorrent(handler):
+    return clients.QBittorrent({"url": "http://qb:8081", "username": "u", "password": "p"}, transport=httpx.MockTransport(handler))
+
+
 def test_qbittorrent_client(app):
     def handler(request):
         path = request.url.path
@@ -247,7 +251,7 @@ def test_qbittorrent_client(app):
             return httpx.Response(200, json=[{"hash": "h", "name": "Saga 066", "progress": 1, "state": "stalledUP", "content_path": "/downloads/Saga 066.cbz"}])
         return httpx.Response(404)
 
-    qb = clients.QBittorrent({"url": "http://qb:8081", "username": "u", "password": "p"}, transport=httpx.MockTransport(handler))
+    qb = _qbittorrent(handler)
     assert qb.add("magnet:?xt=1", "Saga 066", 3) == "shelves-3"
     state = qb.state("shelves-3")
     assert state.state == "done" and state.path == "/downloads/Saga 066.cbz"
@@ -261,7 +265,7 @@ def test_qbittorrent_client_accepts_204_login(app):
             return httpx.Response(200, text="Ok.")
         return httpx.Response(404)
 
-    qb = clients.QBittorrent({"url": "http://qb:8081", "username": "u", "password": "p"}, transport=httpx.MockTransport(handler))
+    qb = _qbittorrent(handler)
     assert qb.add("magnet:?xt=1", "Saga 066", 3) == "shelves-3"
 
 
@@ -269,7 +273,7 @@ def test_qbittorrent_client_rejects_refused_login(app):
     def handler(request):
         return httpx.Response(403, text="Fails.")
 
-    qb = clients.QBittorrent({"url": "http://qb:8081", "username": "u", "password": "p"}, transport=httpx.MockTransport(handler))
+    qb = _qbittorrent(handler)
     with pytest.raises(clients.ClientError):
         qb.test()
 
