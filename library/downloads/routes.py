@@ -66,6 +66,15 @@ def waiting_count() -> int:
     return pipeline.active_count()
 
 
+def wanted_book_json(r: BookRequest) -> dict:
+    return {
+        "id": r.id,
+        "title": r.title,
+        "author": r.author,
+        "searched_at": r.searched_at.isoformat(timespec="seconds") if r.searched_at else None,
+    }
+
+
 def download_json(d: Download) -> dict:
     item = d.item
     kind = pipeline.handler(d.kind)
@@ -293,8 +302,7 @@ def activity():
     return jsonify({
         "active": [download_json(d) for d in active],
         "attention": [download_json(d) for d in attention],
-        "wanted": [{"id": r.id, "title": r.title, "author": r.author,
-                    "searched_at": r.searched_at.isoformat(timespec="seconds") if r.searched_at else None} for r in wanted],
+        "wanted": [wanted_book_json(r) for r in wanted],
         "clients": list((worker.get("clients") or {}).values()),
         "paused": not worker.get("alive") or bool(failed_jobs),
     })
