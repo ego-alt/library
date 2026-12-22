@@ -132,7 +132,7 @@ class QBittorrent:
             response = self.http.post(f"{self.base}/api/v2/auth/login", data={"username": self.config.get("username", ""), "password": self.config.get("password", "")})
         except httpx.HTTPError as e:
             raise ClientError("qBittorrent isn't answering. Check its address in Settings.") from e
-        if response.status_code != 200 or response.text.strip() == "Fails.":
+        if response.status_code not in (200, 204) or response.text.strip() == "Fails.":
             raise ClientError("qBittorrent refused the username or password.")
         self._logged_in = True
 

@@ -253,6 +253,27 @@ def test_qbittorrent_client(app):
     assert state.state == "done" and state.path == "/downloads/Saga 066.cbz"
 
 
+def test_qbittorrent_client_accepts_204_login(app):
+    def handler(request):
+        if request.url.path.endswith("/auth/login"):
+            return httpx.Response(204, headers={"set-cookie": "SID=abc"})
+        if request.url.path.endswith("/torrents/add"):
+            return httpx.Response(200, text="Ok.")
+        return httpx.Response(404)
+
+    qb = clients.QBittorrent({"url": "http://qb:8081", "username": "u", "password": "p"}, transport=httpx.MockTransport(handler))
+    assert qb.add("magnet:?xt=1", "Saga 066", 3) == "shelves-3"
+
+
+def test_qbittorrent_client_rejects_refused_login(app):
+    def handler(request):
+        return httpx.Response(403, text="Fails.")
+
+    qb = clients.QBittorrent({"url": "http://qb:8081", "username": "u", "password": "p"}, transport=httpx.MockTransport(handler))
+    with pytest.raises(clients.ClientError):
+        qb.test()
+
+
 def test_comicvine_provider():
     def handler(request):
         assert request.url.params["api_key"] == "key"
