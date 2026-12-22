@@ -6,8 +6,9 @@ import pytest
 from click.testing import CliRunner
 
 from library import create_app
-from library.commands import backup_db_command
-from library.models import Book, db
+from library.choices import UserRoleChoice
+from library.commands import backup_db_command, set_role_command
+from library.models import Book, User, db
 
 
 @pytest.fixture
@@ -133,3 +134,18 @@ def test_import_books_takes_a_book_without_a_cover(file_backed_app, tmp_path):
     with app.app_context():
         book = Book.query.filter_by(filename="plain.epub").one()
         assert book.title == "No Cover" and book.cover_path is None
+
+
+def test_set_role_changes_an_existing_user(file_backed_app):
+    app, _ = file_backed_app
+    with app.app_context():
+        user = User(username="reader", role=UserRoleChoice.STANDARD)
+        user.set_password("p")
+        db.session.add(user)
+        db.session.commit()
+        result = CliRunner().invoke(set_role_command, ["reader", "ADMIN"])
+        assert result.exit_code == 0, result.output
+        db.session.expire_all()
+        assert User.query.filter_by(username="reader").one().role == UserRoleChoice.ADMIN
+        missing = CliRunner().invoke(set_role_command, ["nobody", "admin"])
+    assert missing.exit_code == 1 and "No user called nobody." in missing.output

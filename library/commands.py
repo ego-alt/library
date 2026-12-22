@@ -101,13 +101,16 @@ Import completed:
         logger.error(f"Error committing to database: {str(e)}")
 
 
+_ROLE = click.Choice(["admin", "standard"], case_sensitive=False)
+
+
 @click.command("create-user")
 @click.argument("username")
 @click.argument("password")
 @click.option(
     "--role",
     default="standard",
-    type=click.Choice(["admin", "standard"], case_sensitive=False),
+    type=_ROLE,
     help="User role (admin or standard) [default: standard]",
 )
 def create_user_command(username, password, role):
@@ -122,9 +125,7 @@ def create_user_command(username, password, role):
 
 @click.command("set-role")
 @click.argument("username")
-@click.argument(
-    "role", type=click.Choice(["admin", "standard"], case_sensitive=False)
-)
+@click.argument("role", type=_ROLE)
 @with_appcontext
 def set_role_command(username, role):
     """Change an existing user's role (admin gets Downloads and Settings)."""
