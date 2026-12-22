@@ -119,13 +119,25 @@ def grab(kind: str, item, release: indexers.Release) -> Download:
     return download
 
 
+def grabbed_meanwhile(item, status: str) -> Download | None:
+    """The download another search started for the item while this one was
+    asking the indexers. `status` is the item's from before."""
+    db.session.refresh(item)
+    if item.status == status:
+        return None
+    return next((d for d in sorted(item.downloads, key=lambda d: d.id, reverse=True) if d.status in DL_ACTIVE), None)
+
+
 def search_item(kind: str, item, cache: dict | None = None, *, raise_client_errors: bool = False) -> Download | None:
     """Grab the best release for a wanted item, if there is one. A download
     client that can't take it is logged (the failed grab stays in the
     history), or raised with raise_client_errors."""
+    status = item.status
     releases, _errors = find_releases(kind, item, cache)
     item.searched_at = _utcnow()
     db.session.commit()
+    if grabbed_meanwhile(item, status):
+        return None
     best = next((r for r in releases if r.score >= 0), None)
     if best is None:
         return None

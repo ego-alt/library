@@ -95,6 +95,28 @@ def test_request_search_download_and_import(app, wanted, tmp_path, monkeypatch, 
     assert wanted.book_id == book.id and book.title == "The Left Hand of Darkness" and (book_dir / book.filename).exists()
 
 
+@pytest.mark.parametrize("by_hand", [True, False])
+def test_two_searches_at_once_grab_one_release(admin_client, wanted, monkeypatch, by_hand):
+    client = FakeClient()
+    monkeypatch.setattr(clients, "client_for", lambda protocol, name=None: client)
+    monkeypatch.setattr(clients, "can_download", lambda protocol: True)
+    settings.set_many({"indexers": [{"name": "Geek", "kind": "newznab", "url": "https://idx", "api_key": "k", "enabled": True}]})
+
+    def search(indexer, query, kind="comic", transport=None):
+        releases = indexers.parse_feed(FEED, indexer["name"], "usenet")
+        if not client.added:
+            pipeline.grab("book", wanted, releases[0])
+        return releases
+
+    monkeypatch.setattr(indexers, "search", search)
+    if by_hand:
+        answer = admin_client.post(f"/api/wanted/book/{wanted.id}/search").get_json()
+        assert answer["download"]["id"] == Download.query.one().id and answer["status"] == SNATCHED
+    else:
+        assert pipeline.search_item("book", wanted) is None
+    assert len(client.added) == 1 and Download.query.count() == 1
+
+
 def test_get_api_requests_a_book_once(admin_client, comic_dir):
     found = {"ol_key": "/works/OL1W", "title": "Piranesi", "author": "Susanna Clarke", "year": 2020}
     first = admin_client.post("/api/get/books", json=found)

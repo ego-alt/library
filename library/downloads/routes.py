@@ -215,9 +215,12 @@ def search_wanted_item(kind, item_id):
     item = _wanted_item(kind, item_id)
     if not settings.get("indexers"):
         return jsonify({"error": "Add an indexer in Settings first."}), 400
+    status = item.status
     releases, errors = pipeline.find_releases(kind, item)
     item.searched_at = _utcnow()
     db.session.commit()
+    if download := pipeline.grabbed_meanwhile(item, status):
+        return jsonify({"download": download_json(download), "status": item.status})
     best = next((r for r in releases if r.score >= 0), None)
     if best is None:
         if errors:
