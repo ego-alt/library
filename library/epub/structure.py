@@ -136,7 +136,6 @@ def get_epub_structure(epub_path: str) -> dict:
             "images": images,
             "language": language,
             "vertical": vertical,
-            "image_count": len(images),
             "toc": toc,
             "spine_length": len(chapters),
             "chapter_sizes": [c["size"] for c in chapters],

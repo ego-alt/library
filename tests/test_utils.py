@@ -274,7 +274,7 @@ def test_chapter_title_skips_headings_inside_nav():
 def test_structure_lists_images_with_paths(epub_path):
     path = epub_path(build_epub3())
     s = get_epub_structure(path)
-    assert s["image_count"] >= 1
+    assert s["images"]
     # The cover.png we put at OEBPS/cover.png should be discoverable
     cover_entry = next(
         (v for k, v in s["images"].items() if k.endswith("cover.png")), None

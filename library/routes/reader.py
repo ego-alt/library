@@ -121,7 +121,6 @@ def stream_book_content(
                     "type": "metadata",
                     "title": book_title,
                     "author": book_author,
-                    "image_count": structure["image_count"],
                     "toc": structure["toc"],
                     "spine_length": structure["spine_length"],
                     "language": structure["language"],

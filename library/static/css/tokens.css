@@ -36,7 +36,6 @@
     /* Motion: `ease` by default; --ease-emphasized for entrances. */
     --dur-fast: 0.12s;
     --dur-base: 0.2s;
-    --dur-slow: 0.3s;
     --ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
 
     --color-bg-base: #f6f4ef;            /* gallery wall */
