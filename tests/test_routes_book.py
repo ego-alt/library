@@ -388,7 +388,7 @@ def _real_png(width=800, height=1200):
 
 
 def test_cover_thumbnail_is_small_webp(client, app, book):
-    from library.utils import update_epub_cover
+    from library.epub.cover import update_epub_cover
 
     update_epub_cover(os.path.join(app.config["BOOK_DIR"], book.filename), _real_png())
     full = client.get(f"/cover/{book.filename}")
@@ -515,8 +515,8 @@ def test_load_more_pages_through_a_large_library(client, app, book_dir):
 def test_update_cover_adds_a_cover_to_a_book_without(standard_client, app, book_dir):
     import io
 
+    from library.epub.cover import read_epub_cover
     from library.models import Book, db
-    from library.utils import read_epub_cover
     from tests._epub_builder import build_epub3
 
     (book_dir / "bare.epub").write_bytes(build_epub3(include_cover=False))

@@ -24,9 +24,9 @@ from werkzeug.utils import secure_filename
 
 from ..downloads import clients, jobs
 from ..downloads.models import DOWNLOADED, SKIPPED, SNATCHED, WANTED, set_wanted
+from ..images import make_thumbnail
 from ..models import db
 from ..routes._helpers import is_admin, json_admin_required, json_login_required
-from ..utils import make_thumbnail
 from . import (
     archive,
     downloads,

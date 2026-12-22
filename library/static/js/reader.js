@@ -406,7 +406,7 @@ function pageOfElement(el) {
 
 // <== THE BOOK'S OWN DESIGN (a safe subset) ==>
 // The server sends the book's structural styling, filtered and scoped to
-// #chapter-content (see utils.book_style_subset): centred titles, italics,
+// #chapter-content (see epub.style.book_style_subset): centred titles, italics,
 // small caps, poem indents, relative sizes.
 function applyBookStyle(css) {
     let el = document.getElementById('book-style');

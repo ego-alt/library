@@ -4,7 +4,7 @@ italics, small caps, relative sizes) and drops the rest."""
 import io
 import zipfile
 
-from library.utils import book_style_subset
+from library.epub.style import book_style_subset
 from tests._epub_builder import build_epub3
 
 CSS = """

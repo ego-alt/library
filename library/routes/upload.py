@@ -10,16 +10,11 @@ from flask_login import current_user
 
 from ..books.files import generate_filename, has_toc
 from ..books.getting import author_surname
+from ..epub.cover import get_epub_cover_path, read_epub_cover
+from ..epub.package import extract_metadata
+from ..images import cover_mimetype, fallback_cover_svg, guess_cover_mimetype_from_bytes
 from ..models import Book, db
-from ..utils import (
-    cover_mimetype,
-    display_author,
-    extract_metadata,
-    fallback_cover_svg,
-    get_epub_cover_path,
-    guess_cover_mimetype_from_bytes,
-    read_epub_cover,
-)
+from ..utils import display_author
 from ._helpers import (
     attach_tag,
     clean_tag_names,

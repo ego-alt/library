@@ -6,8 +6,10 @@ from flask import abort, current_app, jsonify, url_for
 from flask_login import current_user
 
 from ..choices import AccessLevelChoice, UserRoleChoice
+from ..epub.structure import spine_chapter_sizes
+from ..epub.style import book_style_subset
+from ..images import COVER_STYLE
 from ..models import Book, Bookmark, BookProgressChoice, Tag, book_tags, db
-from ..utils import COVER_STYLE, book_style_subset, spine_chapter_sizes
 
 
 def is_admin() -> bool:
@@ -80,7 +82,7 @@ def cover_url(book: Book, width: int | None = None) -> str:
     if width:
         params["w"] = width
     if not book.cover_path:
-        params["drawn"] = 1   # one we draw (utils.fallback_cover_svg), which night mode recolours
+        params["drawn"] = 1   # one we draw (images.fallback_cover_svg), which night mode recolours
     return url_for("index_routes.cover", filename=book.filename, **params)
 
 
@@ -108,7 +110,7 @@ def chapter_sizes(book: Book) -> list[int]:
 
 
 def book_css(book: Book) -> str:
-    """Cached structural styling for the reader (see utils.book_style_subset),
+    """Cached structural styling for the reader (see epub.style.book_style_subset),
     keyed on (book id, file mtime)."""
     mtime = book_mtime(book)
     if mtime is None:

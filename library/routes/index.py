@@ -15,18 +15,17 @@ from flask import (
 from flask_login import current_user
 
 from ..choices import AccessLevelChoice, BookProgressChoice, UserRoleChoice
-from ..matching import DEFAULT_MATCH_THRESHOLD, rank_matches
-from ..models import Book, Bookmark, Tag, _utcnow, book_tags, db
-from ..utils import (
+from ..epub.cover import read_epub_cover
+from ..images import (
     COVER_STYLE,
-    book_progress,
     cover_mimetype,
-    display_author,
     fallback_cover_svg,
     guess_cover_mimetype_from_bytes,
     make_thumbnail,
-    read_epub_cover,
 )
+from ..matching import DEFAULT_MATCH_THRESHOLD, rank_matches
+from ..models import Book, Bookmark, Tag, _utcnow, book_tags, db
+from ..utils import book_progress, display_author
 from ._helpers import (
     chapter_sizes,
     commit_or_rollback,

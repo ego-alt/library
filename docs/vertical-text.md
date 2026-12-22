@@ -6,7 +6,7 @@ Chinese and Japanese books can read top to bottom, in lines from right to left, 
 
 - **Only for Chinese and Japanese books**: the book's or the chapter's language is `zh*`, `yue*`, `cmn*` or `ja*`, or, for a book with no language at all, its text is mostly Chinese or Japanese characters (`verticalAvailable` in `reader.js`).
 - **Setting:** `Aa → Text direction: Horizontal / Vertical`, remembered per book on each device (`textDirection:<file>` in local storage).
-- **Default:** vertical when the book asks for it: `page-progression-direction="rtl"` on its spine, or `writing-mode: vertical-rl` (or the old `tb-rl`, with or without a prefix) in its CSS. `utils.get_epub_structure` sends this as `vertical` with the book's metadata. A right-to-left Arabic or Hebrew book isn't affected, since only Chinese and Japanese books are offered vertical text. The book's own `writing-mode` is still dropped by the style filter (`utils.book_style_subset`); the reader decides.
+- **Default:** vertical when the book asks for it: `page-progression-direction="rtl"` on its spine, or `writing-mode: vertical-rl` (or the old `tb-rl`, with or without a prefix) in its CSS. `epub.structure.get_epub_structure` sends this as `vertical` with the book's metadata. A right-to-left Arabic or Hebrew book isn't affected, since only Chinese and Japanese books are offered vertical text. The book's own `writing-mode` is still dropped by the style filter (`epub.style.book_style_subset`); the reader decides.
 - **Always in pages.** Vertical text would scroll sideways, so while it's on the Scroll button is greyed out, with "Vertical text reads in pages." Your Scroll/Pages choice for other books isn't changed.
 
 ## How the page works

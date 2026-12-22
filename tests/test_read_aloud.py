@@ -5,8 +5,9 @@ import io
 import json
 import zipfile
 
+from library.epub.chapters import process_chapter_content
+from library.epub.structure import get_epub_structure
 from library.models import Book, db
-from library.utils import get_epub_structure, process_chapter_content
 from tests._epub_builder import build_epub3
 
 

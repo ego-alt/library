@@ -8,8 +8,10 @@ import shutil
 from ebooklib import epub
 from flask import current_app
 
+from ..epub.cover import get_epub_cover_path
+from ..epub.package import extract_metadata
+from ..epub.structure import get_epub_structure
 from ..models import Book, db
-from ..utils import extract_metadata, get_epub_cover_path, get_epub_structure
 
 
 class NotABookError(Exception):

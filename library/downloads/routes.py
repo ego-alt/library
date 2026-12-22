@@ -37,9 +37,9 @@ from ..comics import downloads as comic_downloads
 from ..comics import files as comic_files
 from ..comics.models import ComicIssue, ComicSeries
 from ..comics.series import local_series
+from ..images import make_thumbnail
 from ..models import Book, _utcnow, db
 from ..routes._helpers import is_admin, json_admin_required
-from ..utils import make_thumbnail
 from . import clients, indexers, jobs, pipeline
 from .models import (
     DL_ACTIVE,

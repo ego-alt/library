@@ -12,8 +12,9 @@ from flask.cli import with_appcontext
 from sqlalchemy.engine import make_url
 
 from .choices import UserRoleChoice
+from .epub.cover import get_epub_cover_path
+from .epub.package import extract_metadata
 from .models import Book, User, db
-from .utils import extract_metadata, get_epub_cover_path
 
 logger = logging.getLogger(__name__)
 

@@ -20,13 +20,10 @@ from flask import (
 )
 from flask_login import current_user
 
+from ..epub.chapters import process_chapter_content
+from ..epub.structure import get_epub_structure
 from ..models import Bookmark, BookProgressChoice, _utcnow, db
-from ..utils import (
-    display_author,
-    get_epub_structure,
-    process_chapter_content,
-    rotate_list,
-)
+from ..utils import display_author, rotate_list
 from ._helpers import (
     book_css,
     book_mtime,
@@ -135,7 +132,7 @@ def stream_book_content(
                     "chapter_pos": chapter_pos,
                     # The book's structural styling (centred titles, italics,
                     # small caps…), already filtered and scoped; see
-                    # utils.book_style_subset.
+                    # epub.style.book_style_subset.
                     "book_css": book_css,
                 }
             )

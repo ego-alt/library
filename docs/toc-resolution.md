@@ -1,6 +1,6 @@
 # Table of Contents Resolution
 
-How `library/utils.py:get_epub_structure()` decides what appears in the
+How `library/epub/structure.py:get_epub_structure()` decides what appears in the
 reader's sidebar for a given EPUB.
 
 ## Why this is hard
@@ -147,11 +147,11 @@ page and synthetic.
 
 | File | Purpose |
 |---|---|
-| `library/utils.py:get_epub_structure()` | Orchestrator — runs the chain. |
-| `library/utils.py:_read_epub_toc()` | Layers 1 & 2 (nav doc, NCX). |
-| `library/utils.py:_find_contents_page()` | Layer 3. |
-| `library/utils.py:_has_contents_marker()` | Layer 3 — Factor 1. |
-| `library/utils.py:_resolve_toc_to_spine()` | Maps href → spine index, drops misses. |
-| `library/utils.py:get_chapter_title()` | Used by frontend backfill on layer 4. |
+| `library/epub/structure.py:get_epub_structure()` | Orchestrator — runs the chain. |
+| `library/epub/toc.py:_read_epub_toc()` | Layers 1 & 2 (nav doc, NCX). |
+| `library/epub/toc.py:_find_contents_page()` | Layer 3. |
+| `library/epub/toc.py:_has_contents_marker()` | Layer 3 — Factor 1. |
+| `library/epub/toc.py:_resolve_toc_to_spine()` | Maps href → spine index, drops misses. |
+| `library/epub/chapters.py:get_chapter_title()` | Used by frontend backfill on layer 4. |
 | `library/static/js/reader.js` | Renders the sidebar; backfills synthetic titles. |
 | `tests/test_utils.py` | Coverage for every layer + heuristic. |

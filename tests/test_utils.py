@@ -2,16 +2,12 @@ import zipfile
 
 import pytest
 
-from library.utils import (
-    cover_mimetype,
-    extract_metadata,
-    get_epub_cover_path,
-    get_epub_structure,
-    process_chapter_content,
-    read_epub_cover,
-    rotate_list,
-    update_epub_cover,
-)
+from library.epub.chapters import process_chapter_content
+from library.epub.cover import get_epub_cover_path, read_epub_cover, update_epub_cover
+from library.epub.package import extract_metadata
+from library.epub.structure import get_epub_structure
+from library.images import cover_mimetype
+from library.utils import rotate_list
 from tests._epub_builder import (
     build_epub2_ncx,
     build_epub3,
@@ -240,13 +236,13 @@ def _soup(html: str):
 
 
 def test_chapter_title_prefers_h1_over_h2_even_if_h2_appears_first():
-    from library.utils import get_chapter_title
+    from library.epub.chapters import get_chapter_title
     html = "<h2>Subsection</h2><h1>The Real Title</h1>"
     assert get_chapter_title(None, _soup(html)) == "The Real Title"
 
 
 def test_chapter_title_normalizes_whitespace():
-    from library.utils import get_chapter_title
+    from library.epub.chapters import get_chapter_title
     html = "<h1>\n  The   Title  \n</h1>"
     assert get_chapter_title(None, _soup(html)) == "The Title"
 
@@ -254,13 +250,13 @@ def test_chapter_title_normalizes_whitespace():
 def test_chapter_title_falls_back_to_head_title_when_no_headings():
     from bs4 import BeautifulSoup
 
-    from library.utils import get_chapter_title
+    from library.epub.chapters import get_chapter_title
     html = "<html><head><title>Chapter from head</title></head><body><p>body text</p></body></html>"
     assert get_chapter_title(None, BeautifulSoup(html, "html.parser")) == "Chapter from head"
 
 
 def test_chapter_title_loosened_short_paragraph_threshold():
-    from library.utils import get_chapter_title
+    from library.epub.chapters import get_chapter_title
     # 50-char paragraph: previously rejected (limit was 25), now accepted
     html = "<p>A medium-length opening paragraph that fits in 50.</p>"
     title = get_chapter_title(None, _soup(html))
@@ -268,7 +264,7 @@ def test_chapter_title_loosened_short_paragraph_threshold():
 
 
 def test_chapter_title_skips_headings_inside_nav():
-    from library.utils import get_chapter_title
+    from library.epub.chapters import get_chapter_title
     # Contents page with the only heading inside <nav> should not return "Contents"
     html = '<nav><h1>Contents</h1></nav><p>some content paragraph here</p>'
     title = get_chapter_title(None, _soup(html))
@@ -288,7 +284,7 @@ def test_structure_lists_images_with_paths(epub_path):
 
 
 def test_normalize_internal_epub_path_percent_decodes():
-    from library.utils import _normalize_internal_epub_path
+    from library.epub.cover import _normalize_internal_epub_path
 
     raw = "OEBPS/Images/Nabokov%2C%20Vladimir%20-%20Defense%20%28Vintage%2C%201990%29.jpg"
     assert _normalize_internal_epub_path(raw) == (
@@ -437,7 +433,7 @@ def test_book_progress_clamps_bad_input():
 
 
 def test_spine_chapter_sizes_matches_structure(tmp_path):
-    from library.utils import get_epub_structure, spine_chapter_sizes
+    from library.epub.structure import get_epub_structure, spine_chapter_sizes
     from tests._epub_builder import build_epub3
 
     path = tmp_path / "b.epub"

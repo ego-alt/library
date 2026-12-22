@@ -4,8 +4,9 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user
 
 from ..choices import AccessLevelChoice
+from ..epub.cover import update_epub_cover
 from ..models import Book, Bookmark, BookProgressChoice, Tag, book_tags, db
-from ..utils import display_author, update_epub_cover
+from ..utils import display_author
 from ._helpers import (
     attach_tag,
     book_status,
