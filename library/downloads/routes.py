@@ -289,9 +289,12 @@ def activity():
     attention = [d for d in finished if d.status == DL_FAILED and d.item is not None and d.item.status == WANTED and latest.get((d.kind, d.issue_id or d.book_request_id)) == d.id]
     worker = jobs.status()
     failed_jobs = [job for job in jobs.JOBS if worker.get(job) and not worker[job].get("ok", True)]
+    wanted = BookRequest.query.filter_by(status=WANTED).order_by(BookRequest.created_at.desc()).limit(50).all()
     return jsonify({
         "active": [download_json(d) for d in active],
         "attention": [download_json(d) for d in attention],
+        "wanted": [{"id": r.id, "title": r.title, "author": r.author,
+                    "searched_at": r.searched_at.isoformat(timespec="seconds") if r.searched_at else None} for r in wanted],
         "clients": list((worker.get("clients") or {}).values()),
         "paused": not worker.get("alive") or bool(failed_jobs),
     })
