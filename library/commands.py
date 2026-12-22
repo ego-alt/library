@@ -120,6 +120,22 @@ def create_user_command(username, password, role):
     click.echo(f"Created user: {username} with role {user.role.value}")
 
 
+@click.command("set-role")
+@click.argument("username")
+@click.argument(
+    "role", type=click.Choice(["admin", "standard"], case_sensitive=False)
+)
+@with_appcontext
+def set_role_command(username, role):
+    """Change an existing user's role (admin gets Downloads and Settings)."""
+    user = User.query.filter_by(username=username).first()
+    if user is None:
+        raise click.ClickException(f"No user called {username}.")
+    user.role = UserRoleChoice(role.lower())
+    db.session.commit()
+    click.echo(f"{username} is now {user.role.value}")
+
+
 @click.command("refresh-cover-paths")
 @click.option("--directory", help="Directory containing EPUB files (overrides BOOK_DIR)")
 @click.option("--filename", help="Refresh only the book with this filename")
@@ -260,6 +276,7 @@ def init_commands(app):
     """Register CLI commands."""
     app.cli.add_command(import_books_command)
     app.cli.add_command(create_user_command)
+    app.cli.add_command(set_role_command)
     app.cli.add_command(refresh_cover_paths_command)
     app.cli.add_command(backup_db_command)
     app.cli.add_command(purge_trash_command)
