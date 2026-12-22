@@ -8,8 +8,9 @@ def init_downloads(app) -> None:
         models as book_models,  # noqa: F401  (tables known to migrations)
     )
     from ..comics import downloads as comic_downloads
+    from ..routes._helpers import is_admin
     from . import jobs, models, pipeline  # noqa: F401
-    from .routes import downloads_blueprint, is_admin, waiting_count
+    from .routes import downloads_blueprint, waiting_count
 
     pipeline.register(comic_downloads.kind)
     pipeline.register(book_getting.kind)

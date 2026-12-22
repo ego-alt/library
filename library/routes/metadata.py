@@ -3,7 +3,7 @@ import os
 from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user
 
-from ..choices import AccessLevelChoice, UserRoleChoice
+from ..choices import AccessLevelChoice
 from ..models import Book, Bookmark, BookProgressChoice, Tag, book_tags, db
 from ..utils import display_author, update_epub_cover
 from ._helpers import (
@@ -14,6 +14,7 @@ from ._helpers import (
     cover_url,
     get_accessible_book_or_404,
     get_or_create_tag,
+    is_admin,
     json_login_required,
     user_can_access_book,
 )
@@ -69,14 +70,14 @@ def book_metadata(filename):
         data = request.get_json()
         # Title and author are shared by everyone, so only admins edit them.
         # Anyone signed in sets their own tags and reading status.
-        if current_user.role == UserRoleChoice.ADMIN:
+        if is_admin():
             book.title = (data.get("title") or book.title).strip()[:200]
             book.author = (data.get("author") or book.author).strip()[:200]
 
         # Access level is admin-only to change. Non-admins (and unknown values)
         # leave it untouched — the toggle isn't rendered for them either.
         if (
-            current_user.role == UserRoleChoice.ADMIN
+            is_admin()
             and "access_level" in data
             and data["access_level"] in (c.value for c in AccessLevelChoice)
         ):

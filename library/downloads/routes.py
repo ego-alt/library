@@ -32,14 +32,13 @@ from .. import settings
 from ..books import getting as books
 from ..books import openlibrary
 from ..books.models import BookRequest
-from ..choices import UserRoleChoice
 from ..comics import archive, names, providers
 from ..comics import downloads as comic_downloads
 from ..comics import files as comic_files
 from ..comics.models import ComicIssue, ComicSeries
 from ..comics.series import local_series
 from ..models import Book, _utcnow, db
-from ..routes._helpers import json_admin_required
+from ..routes._helpers import is_admin, json_admin_required
 from ..utils import make_thumbnail
 from . import clients, indexers, jobs, pipeline
 from .models import (
@@ -55,10 +54,6 @@ from .models import (
 )
 
 downloads_blueprint = Blueprint("downloads", __name__)
-
-
-def is_admin() -> bool:
-    return current_user.is_authenticated and current_user.role == UserRoleChoice.ADMIN
 
 
 def waiting_count() -> int:

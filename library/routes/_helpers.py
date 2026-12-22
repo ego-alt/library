@@ -10,6 +10,10 @@ from ..models import Book, Bookmark, BookProgressChoice, Tag, book_tags, db
 from ..utils import COVER_STYLE, book_style_subset, spine_chapter_sizes
 
 
+def is_admin() -> bool:
+    return current_user.is_authenticated and current_user.role == UserRoleChoice.ADMIN
+
+
 def json_login_required(view):
     """Like @login_required, but returns 401 JSON instead of redirecting."""
 
@@ -29,7 +33,7 @@ def json_admin_required(view):
     def wrapper(*args, **kwargs):
         if not current_user.is_authenticated:
             return jsonify({"error": "Sign in to do that."}), 401
-        if current_user.role != UserRoleChoice.ADMIN:
+        if not is_admin():
             return jsonify({"error": "Only an admin can do that."}), 403
         return view(*args, **kwargs)
 
@@ -127,7 +131,7 @@ def user_can_access_book(book: Book) -> bool:
     books are open to everyone; anything else is admin-only."""
     if book.access_level == AccessLevelChoice.STANDARD.value:
         return True
-    return current_user.is_authenticated and current_user.role == UserRoleChoice.ADMIN
+    return is_admin()
 
 
 def get_accessible_book_or_404(filename: str) -> Book:

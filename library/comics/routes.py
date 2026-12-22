@@ -25,7 +25,7 @@ from werkzeug.utils import secure_filename
 from ..downloads import clients, jobs
 from ..downloads.models import DOWNLOADED, SKIPPED, SNATCHED, WANTED, set_wanted
 from ..models import db
-from ..routes._helpers import json_admin_required, json_login_required
+from ..routes._helpers import is_admin, json_admin_required, json_login_required
 from ..utils import make_thumbnail
 from . import (
     archive,
@@ -64,10 +64,6 @@ def _issue_or_404(issue_id: int) -> ComicIssue:
     if issue is None:
         abort(404, description="Issue not found")
     return issue
-
-
-def _is_admin() -> bool:
-    return current_user.is_authenticated and current_user.role.value == "admin"
 
 
 def _cover(issue: ComicIssue, width: int = 300) -> str | None:
@@ -156,7 +152,7 @@ def _series_card(series: ComicSeries, progress: dict) -> dict:
 def _series_issues(series: ComicSeries) -> tuple[list[dict], dict | None]:
     """A series' issues in reading order, with your progress, and the one to read
     next (None when there's nothing to read). Admins see the missing ones too."""
-    shown = series.issues if _is_admin() else [i for i in series.issues if i.filename]
+    shown = series.issues if is_admin() else [i for i in series.issues if i.filename]
     progress = _progress_by_issue(i.id for i in shown)
     issues = [issue_json(i, progress.get(i.id)) for i in shown]
     have = [i for i in series.issues if i.filename]
@@ -168,7 +164,7 @@ def _series_issues(series: ComicSeries) -> tuple[list[dict], dict | None]:
 
 def _shelf() -> list[dict]:
     """The wall: every series you can read, what you're partway through first."""
-    admin = _is_admin()
+    admin = is_admin()
     progress = {p.issue_id: p for p in ComicProgress.query.filter_by(user_id=current_user.id)}
     cards = [_series_card(s, progress) for s in ComicSeries.query.order_by(ComicSeries.name) if admin or any(i.filename for i in s.issues)]
     reading = sorted((c for c in cards if c["line"].startswith("#")), key=lambda c: c["last"], reverse=True)
