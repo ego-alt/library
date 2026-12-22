@@ -69,11 +69,24 @@ def _tag_match(name_clause):
     )
 
 
+def _last_read_clauses(start, end, zone):
+    """Last read from `start` to `end`: dates, inclusive, in `zone`; either may
+    be None."""
+    clauses = []
+    if start:
+        clauses.append(Bookmark.last_read >= datetime.combine(start, time.min, tzinfo=zone))
+    if end:
+        clauses.append(Bookmark.last_read < datetime.combine(end + timedelta(days=1), time.min, tzinfo=zone))
+    return clauses
+
+
 def _filtered_book_query(filters=None, view=VIEW_ALL):
-    """Build the base Book query with access, view and search applied.
+    """Build the base Book query with access, view and filters applied.
 
     filters["q"] is the library's search box: every word must appear in the
-    title, author, or one of your tags."""
+    title, author, or one of your tags. filters["tag"] is one of your tags
+    exactly, in any case. filters["read_from"] and ["read_to"] are the dates you
+    last read it, in filters["tz"] or else UTC. Signed out, only "q" applies."""
     query = Book.query.filter(Book.deleted_at.is_(None))
 
     if (
@@ -101,18 +114,12 @@ def _filtered_book_query(filters=None, view=VIEW_ALL):
     if not filters:
         return query
 
-    # When you last read it, from..to (dates, inclusive, in `tz`, else UTC): "what
-    # did I read in 2026" is the finished view with a year's range.
-    if current_user.is_authenticated and (filters.get("read_from") or filters.get("read_to")):
-        zone = filters.get("tz") or timezone.utc
-        if start := filters.get("read_from"):
-            query = query.filter(Bookmark.last_read >= datetime.combine(start, time.min, tzinfo=zone))
-        if end := filters.get("read_to"):
-            query = query.filter(Bookmark.last_read < datetime.combine(end + timedelta(days=1), time.min, tzinfo=zone))
-
-    # One of your tags exactly (any case), unlike the search box's words.
-    if current_user.is_authenticated and (tag := filters.get("tag")):
-        query = query.filter(_tag_match(db.func.lower(Tag.name) == tag.lower()))
+    if current_user.is_authenticated:
+        query = query.filter(*_last_read_clauses(
+            filters.get("read_from"), filters.get("read_to"), filters.get("tz") or timezone.utc
+        ))
+        if tag := filters.get("tag"):
+            query = query.filter(_tag_match(db.func.lower(Tag.name) == tag.lower()))
 
     if q := filters.get("q"):
         for word in q.split():
@@ -217,23 +224,33 @@ def index():
     )
 
 
-@index_blueprint.route("/load_more/<int:offset>", methods=["GET"])
-def load_more(offset):
-    q = (request.args.get("q") or "").strip()
-    filters = {"q": q} if q else {}
+def _requested_filters() -> dict:
+    """The query string's filters for _filtered_book_query. Raises ValueError,
+    with a message for the reader, on a bad date or time zone."""
+    filters = {}
+    for key in ("q", "tag"):
+        if value := (request.args.get(key) or "").strip():
+            filters[key] = value
     for key in ("read_from", "read_to"):
         if value := request.args.get(key):
             try:
                 filters[key] = date.fromisoformat(value)
-            except ValueError:
-                return jsonify({"error": "Give dates as YYYY-MM-DD."}), 400
-    if tag := (request.args.get("tag") or "").strip():
-        filters["tag"] = tag
+            except ValueError as e:
+                raise ValueError("Give dates as YYYY-MM-DD.") from e
     if tz := request.args.get("tz"):
         try:
             filters["tz"] = ZoneInfo(tz)
-        except (ZoneInfoNotFoundError, ValueError):
-            return jsonify({"error": f"Unknown time zone {tz}."}), 400
+        except (ZoneInfoNotFoundError, ValueError) as e:
+            raise ValueError(f"Unknown time zone {tz}.") from e
+    return filters
+
+
+@index_blueprint.route("/load_more/<int:offset>", methods=["GET"])
+def load_more(offset):
+    try:
+        filters = _requested_filters()
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
     view = _requested_view()
     images = get_covers(offset, BOOKS_PER_LOAD, filters, view=view)
     response = jsonify(images)
