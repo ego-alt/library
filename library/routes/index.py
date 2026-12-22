@@ -68,14 +68,25 @@ def _tag_match(name_clause):
     )
 
 
+def _midnight(day, zone, days_after=0):
+    """The start of `day` (or some days after) in `zone`, as UTC. None for no
+    date, or one at the edge of the calendar, which bounds nothing."""
+    if day is None:
+        return None
+    try:
+        return datetime.combine(day + timedelta(days=days_after), time.min, tzinfo=zone).astimezone(timezone.utc)
+    except OverflowError:
+        return None
+
+
 def _last_read_clauses(start, end, zone):
     """Last read from `start` to `end`: dates, inclusive, in `zone`; either may
     be None."""
     clauses = []
-    if start:
-        clauses.append(Bookmark.last_read >= datetime.combine(start, time.min, tzinfo=zone))
-    if end:
-        clauses.append(Bookmark.last_read < datetime.combine(end + timedelta(days=1), time.min, tzinfo=zone))
+    if after := _midnight(start, zone):
+        clauses.append(Bookmark.last_read >= after)
+    if before := _midnight(end, zone, days_after=1):
+        clauses.append(Bookmark.last_read < before)
     return clauses
 
 

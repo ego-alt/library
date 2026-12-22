@@ -139,3 +139,14 @@ def test_books_filter_by_one_exact_tag_and_read_dates_in_a_time_zone(standard_cl
     assert standard_client.get(in_2026).get_json() == []
     assert [b["title"] for b in standard_client.get(in_2026 + "&tz=Asia/Hong_Kong").get_json()] == ["The Big Sleep"]
     assert standard_client.get(in_2026 + "&tz=Mars/Base").status_code == 400
+
+
+def test_dates_at_the_edge_of_the_calendar_bound_nothing(standard_client, standard_user, book_dir):
+    book = _add_book(book_dir, "a.epub", "Read")
+    db.session.add(Bookmark(user_id=standard_user.id, book_id=book.id, status=BookProgressChoice.FINISHED,
+                            last_read=datetime(2026, 3, 1, tzinfo=timezone.utc)))
+    db.session.commit()
+    for tz in ("UTC", "Asia/Hong_Kong", "America/New_York"):
+        for last in ("9999-12-30", "9999-12-31"):
+            r = standard_client.get(f"/load_more/0?view=finished&read_from=0001-01-01&read_to={last}&tz={tz}")
+            assert [b["title"] for b in r.get_json()] == ["Read"]
