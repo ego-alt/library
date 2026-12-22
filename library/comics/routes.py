@@ -153,6 +153,28 @@ def _series_card(series: ComicSeries, progress: dict) -> dict:
     return {"series": series, "cover": _series_cover(series), "href": href, "label": label, "state": state, "line": line, "last": last.isoformat() if last else ""}
 
 
+def _series_issues(series: ComicSeries) -> tuple[list[dict], dict | None]:
+    """A series' issues in reading order, with your progress, and the one to read
+    next (None when there's nothing to read). Admins see the missing ones too."""
+    shown = series.issues if _is_admin() else [i for i in series.issues if i.filename]
+    progress = _progress_by_issue(i.id for i in shown)
+    issues = [issue_json(i, progress.get(i.id)) for i in shown]
+    have = [i for i in series.issues if i.filename]
+    if not have:
+        return issues, None
+    next_issue = _up_next(have, {i.id: progress[i.id] for i in have if i.id in progress})[0]
+    return issues, next(i for i in issues if i["id"] == next_issue.id)
+
+
+def _shelf() -> list[dict]:
+    """The wall: every series you can read, what you're partway through first."""
+    admin = _is_admin()
+    progress = {p.issue_id: p for p in ComicProgress.query.filter_by(user_id=current_user.id)}
+    cards = [_series_card(s, progress) for s in ComicSeries.query.order_by(ComicSeries.name) if admin or any(i.filename for i in s.issues)]
+    reading = sorted((c for c in cards if c["line"].startswith("#")), key=lambda c: c["last"], reverse=True)
+    return reading + [c for c in cards if c not in reading]
+
+
 VIEWS = ("all", "unread", "reading", "finished")
 
 
@@ -163,11 +185,7 @@ def index():
     were last on; the first time, on what you're reading when there's
     something, else on everything (?view= picks).
     Under All, what you're partway through comes first, then A–Z."""
-    admin = _is_admin()
-    progress = {p.issue_id: p for p in ComicProgress.query.filter_by(user_id=current_user.id)}
-    cards = [_series_card(s, progress) for s in ComicSeries.query.order_by(ComicSeries.name) if admin or any(i.filename for i in s.issues)]
-    reading = sorted((c for c in cards if c["line"].startswith("#")), key=lambda c: c["last"], reverse=True)
-    cards = reading + [c for c in cards if c not in reading]
+    cards = _shelf()
     view = request.args.get("view") or request.cookies.get("shelf_view_comics")
     if view not in VIEWS:
         view = "reading" if any(c["state"] == "reading" for c in cards) else "all"
@@ -178,16 +196,7 @@ def index():
 @login_required
 def series_page(series_id):
     series = _series_or_404(series_id)
-    admin = _is_admin()
-    shown = series.issues if admin else [i for i in series.issues if i.filename]
-    progress = _progress_by_issue(i.id for i in shown)
-    # Reading order for everyone; admins see the missing ones too, greyed.
-    issues = [issue_json(i, progress.get(i.id)) for i in shown]
-    have = [i for i in series.issues if i.filename]
-    up_next = None
-    if have:
-        next_issue = _up_next(have, {i.id: progress[i.id] for i in have if i.id in progress})[0]
-        up_next = next(i for i in issues if i["id"] == next_issue.id)
+    issues, up_next = _series_issues(series)
     pending = series.refreshed_at is None and series.provider in ("comicvine", "metron")
     return _page("series.html", series=series, cover=_series_cover(series), issues=issues, up_next=up_next, pending=pending, downloads_ready=_downloads_ready())
 
@@ -306,6 +315,28 @@ def create_series():
         return jsonify({"error": str(e)}), 502
     jobs.request_run("refresh")
     return jsonify({"id": series.id, "url": url_for("comics.series_page", series_id=series.id)}), 201
+
+
+@comics_blueprint.get("/api/shelf")
+@json_login_required
+def shelf_json():
+    """The comics wall as data, for the MCP server: each series, where it stands
+    for you (unread, reading, finished) and what's next."""
+    return jsonify([{
+        "id": c["series"].id, "name": c["series"].display_name, "publisher": c["series"].publisher,
+        "issues": sum(1 for i in c["series"].issues if i.filename), "state": c["state"], "line": c["line"],
+        "next": c["label"], "last_read": c["last"] or None,
+    } for c in _shelf()])
+
+
+@comics_blueprint.get("/api/series/<int:series_id>/issues")
+@json_login_required
+def series_issues_json(series_id):
+    """One series' issues in reading order with your progress, and the next to read."""
+    series = _series_or_404(series_id)
+    issues, up_next = _series_issues(series)
+    return jsonify({"series": {"id": series.id, "name": series.display_name, "publisher": series.publisher, "description": series.description},
+                    "issues": issues, "up_next": up_next["id"] if up_next else None})
 
 
 @comics_blueprint.get("/api/series/<int:series_id>")

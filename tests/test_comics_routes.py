@@ -298,3 +298,17 @@ def test_closing_the_check_lets_the_file_go(admin_client, comic_dir):
     assert row["issue"] is None and row["reason"]
     assert admin_client.delete(f"/api/import/stage/{row['path']}").status_code == 200
     assert admin_client.post(f"/api/import/stage/{row['path']}", json={"new_series": "Zine"}).status_code == 404
+
+
+def test_the_shelf_and_a_series_as_data(standard_client, comic_dir, tmp_path, standard_user):
+    s, have, missing = _series_with_one_file(comic_dir, tmp_path)
+    shelf = standard_client.get("/comics/api/shelf").get_json()
+    assert [c["name"] for c in shelf] == ["Saga"], "a series with nothing to read isn't on a reader's wall"
+    assert shelf[0]["state"] == "unread" and shelf[0]["issues"] == 1 and shelf[0]["next"] == "Read Saga #1"
+    standard_client.put(f"/comics/api/issues/{have.id}/progress", json={"page": 1})
+    shelf = standard_client.get("/comics/api/shelf").get_json()
+    assert shelf[0]["state"] == "reading" and shelf[0]["line"] == "#1 · 50%" and shelf[0]["last_read"]
+    data = standard_client.get(f"/comics/api/series/{s.id}/issues").get_json()
+    assert data["series"]["name"].startswith("Saga") and data["up_next"] == have.id
+    assert [(i["number"], i["page"], i["has_file"]) for i in data["issues"]] == [("1", 1, True)], "missing issues are for admins"
+    assert standard_client.get("/comics/api/series/9999/issues").status_code == 404

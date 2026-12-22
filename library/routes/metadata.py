@@ -4,7 +4,7 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user
 
 from ..choices import AccessLevelChoice, UserRoleChoice
-from ..models import Bookmark, BookProgressChoice, Tag, book_tags, db
+from ..models import Book, Bookmark, BookProgressChoice, Tag, book_tags, db
 from ..utils import display_author, update_epub_cover
 from ._helpers import (
     book_status,
@@ -12,6 +12,7 @@ from ._helpers import (
     cover_url,
     get_accessible_book_or_404,
     json_login_required,
+    user_can_access_book,
 )
 
 metadata_blueprint = Blueprint("metadata_routes", __name__)
@@ -134,6 +135,52 @@ def book_metadata(filename):
         response["status"] = book_status(book.id, current_user.id)
 
     return jsonify(response)
+
+
+@metadata_blueprint.route("/api/books/bulk", methods=["POST"])
+@json_login_required
+def bulk_update():
+    """Tag, untag or set the reading status of many books at once, for you
+    (the MCP server's batch edits). Tags are added to or taken off what each book
+    has, never replaced. A filename that isn't a book you can see is reported back
+    rather than failing the rest."""
+    data = request.get_json() or {}
+    add = list(dict.fromkeys(t.strip()[:50] for t in data.get("add_tags") or [] if t.strip()))
+    drop = {t.strip().lower() for t in data.get("remove_tags") or [] if t.strip()}
+    status_value = data.get("status")
+    if status_value is not None and status_value not in {c.value for c in BookProgressChoice}:
+        return jsonify({"error": "Unknown reading status"}), 400
+    filenames = list(dict.fromkeys(f for f in data.get("filenames") or [] if isinstance(f, str)))
+    if not filenames or not (add or drop or status_value):
+        return jsonify({"error": "Give filenames, and tags to add or remove or a status."}), 400
+
+    found = {b.filename: b for b in Book.query.filter(Book.filename.in_(filenames), Book.deleted_at.is_(None))}
+    books = [found[f] for f in filenames if f in found and user_can_access_book(found[f])]
+    tags = {}
+    with commit_or_rollback():
+        for name in add:
+            tag = Tag.query.filter_by(name=name, user_id=current_user.id).first()
+            if not tag:
+                tag = Tag(name=name, user_id=current_user.id)
+                db.session.add(tag)
+                db.session.flush()
+            tags[name] = tag
+        for book in books:
+            have = {t.lower() for t in _list_book_tags(book.id, current_user.id)}
+            for name, tag in tags.items():
+                if name.lower() not in have and name.lower() not in drop:
+                    db.session.execute(book_tags.insert().values(book_id=book.id, tag_id=tag.id, user_id=current_user.id))
+            if drop:
+                dropped = [t.id for t in Tag.query.filter_by(user_id=current_user.id) if t.name.lower() in drop]
+                db.session.execute(book_tags.delete().where(db.and_(
+                    book_tags.c.book_id == book.id, book_tags.c.user_id == current_user.id, book_tags.c.tag_id.in_(dropped),
+                )))
+            if status_value is not None:
+                _set_bookmark_status(book.id, current_user.id, status_value)
+    return jsonify({
+        "updated": [b.filename for b in books],
+        "not_found": [f for f in filenames if f not in {b.filename for b in books}],
+    })
 
 
 @metadata_blueprint.route("/tags")

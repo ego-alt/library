@@ -213,3 +213,43 @@ def test_admin_can_rename(admin_client, book):
     payload = admin_client.get(f"/book_metadata/{book.filename}").get_json()
     assert payload["title"] == "New Title"
     assert "genre" not in payload
+
+
+def _second_book(book_dir, sample_epub_bytes, name="second.epub", access="standard"):
+    from library.models import Book
+    (book_dir / name).write_bytes(sample_epub_bytes)
+    other = Book(title="Second", author="Someone", filename=name, cover_path="OEBPS/cover.png", access_level=access)
+    db.session.add(other)
+    db.session.commit()
+    return other
+
+
+def _tags(client, filename):
+    return client.get(f"/book_metadata/{filename}").get_json()["tags"]
+
+
+def test_bulk_adds_and_removes_tags_on_many_books(standard_client, book, book_dir, sample_epub_bytes):
+    other = _second_book(book_dir, sample_epub_bytes)
+    standard_client.post(f"/book_metadata/{book.filename}", json={"tags": ["Old", "Keep"]})
+    r = standard_client.post("/api/books/bulk", json={
+        "filenames": [book.filename, other.filename, "missing.epub"], "add_tags": ["Noir", "Keep"], "remove_tags": ["old"],
+    })
+    assert r.status_code == 200
+    assert r.get_json() == {"updated": [book.filename, other.filename], "not_found": ["missing.epub"]}
+    assert sorted(_tags(standard_client, book.filename)) == ["Keep", "Noir"], "added once, others kept, old gone"
+    assert sorted(_tags(standard_client, other.filename)) == ["Keep", "Noir"]
+
+
+def test_bulk_sets_the_reading_status(standard_client, book, book_dir, sample_epub_bytes):
+    other = _second_book(book_dir, sample_epub_bytes)
+    r = standard_client.post("/api/books/bulk", json={"filenames": [book.filename, other.filename], "status": BookProgressChoice.FINISHED.value})
+    assert r.status_code == 200
+    assert {standard_client.get(f"/book_metadata/{f}").get_json()["status"] for f in (book.filename, other.filename)} == {BookProgressChoice.FINISHED.value}
+
+
+def test_bulk_skips_books_you_cant_see_and_needs_something_to_do(standard_client, book, book_dir, sample_epub_bytes):
+    hidden = _second_book(book_dir, sample_epub_bytes, "hidden.epub", access="restricted")
+    r = standard_client.post("/api/books/bulk", json={"filenames": [hidden.filename], "add_tags": ["x"]})
+    assert r.get_json() == {"updated": [], "not_found": ["hidden.epub"]}
+    assert standard_client.post("/api/books/bulk", json={"filenames": [book.filename]}).status_code == 400
+    assert standard_client.post("/api/books/bulk", json={"filenames": [book.filename], "status": "Nope"}).status_code == 400
