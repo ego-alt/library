@@ -540,6 +540,13 @@ def _set_cover(client, book, data):
                        content_type="multipart/form-data")
 
 
+def test_a_reader_changes_the_cover_only_of_a_book_they_added(standard_client, standard_user, book):
+    assert _set_cover(standard_client, book, _real_png()).status_code == 403
+    book.uploaded_by = standard_user.id
+    db.session.commit()
+    assert _set_cover(standard_client, book, _real_png()).status_code == 200
+
+
 def test_update_cover_says_when_it_isnt_a_picture(admin_client, book):
     r = _set_cover(admin_client, book, b"<html>")
     assert r.status_code == 400 and "isn't a picture" in r.get_json()["error"]

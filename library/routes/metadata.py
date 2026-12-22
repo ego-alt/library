@@ -188,12 +188,15 @@ def list_user_tags():
 @json_login_required
 def update_cover():
     """Give a book a new cover, kept inside its EPUB: a file named 'cover' and the
-    book's 'filename'."""
+    book's 'filename'. Covers are shared by everyone, so only admins change them,
+    and whoever added the book."""
     if "cover" not in request.files or "filename" not in request.form:
         return jsonify({"error": "Choose an image to use as the cover."}), 400
 
     cover_file = request.files["cover"]
     book = get_accessible_book_or_404(request.form["filename"])
+    if not is_admin() and book.uploaded_by != current_user.id:
+        return jsonify({"error": "Only an admin can change this book's cover."}), 403
     epub_file_path = os.path.join(current_app.config["BOOK_DIR"], book.filename)
 
     try:
