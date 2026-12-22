@@ -74,7 +74,7 @@ def _walk_ncx_points(points, ncx_dir: str) -> list[dict]:
     return entries
 
 
-def _read_epub_toc(z, rootfile_dir: str, manifest, spine_elem) -> list[dict]:
+def read_epub_toc(z, rootfile_dir: str, manifest, spine_elem) -> list[dict]:
     """Return raw TOC entries (with full zip paths). Prefers EPUB3 nav doc, falls back to EPUB2 NCX."""
     nav_item = next(
         (m for m in manifest.values() if "nav" in (m.get("properties") or "").split()),
@@ -98,7 +98,7 @@ def _read_epub_toc(z, rootfile_dir: str, manifest, spine_elem) -> list[dict]:
     if ncx_item:
         ncx_path = os.path.normpath(os.path.join(rootfile_dir, ncx_item["href"]))
         try:
-            return _parse_ncx_points(
+            return _walk_ncx_points(
                 etree.fromstring(z.read(ncx_path)).findall(
                     "ncx:navMap/ncx:navPoint", namespaces=_NCX_NS
                 ),
@@ -108,10 +108,6 @@ def _read_epub_toc(z, rootfile_dir: str, manifest, spine_elem) -> list[dict]:
             logger.warning(f"Failed to parse NCX {ncx_path}: {e}")
 
     return []
-
-
-def _parse_ncx_points(points, ncx_dir: str) -> list[dict]:
-    return _walk_ncx_points(points, ncx_dir)
 
 
 _CONTENTS_KEYWORDS = {"contents", "table of contents", "toc"}
@@ -153,7 +149,7 @@ def _has_contents_marker(soup) -> bool:
     return False
 
 
-def _find_contents_page(z, chapters, spine_paths) -> list[dict]:
+def find_contents_page(z, chapters, spine_paths) -> list[dict]:
     """Look for an in-content "Contents" page (very common in publisher EPUBs)
     and extract its <a href> links as TOC entries.
 
@@ -202,13 +198,13 @@ def _find_contents_page(z, chapters, spine_paths) -> list[dict]:
     return []
 
 
-def _resolve_toc_to_spine(entries: list[dict], spine_paths: dict[str, int]) -> list[dict]:
+def resolve_toc_to_spine(entries: list[dict], spine_paths: dict[str, int]) -> list[dict]:
     """Replace each entry's full-zip-path href with a spine index. Drop entries that don't
     map to anything in the spine and have no kept descendants."""
     resolved = []
     for entry in entries:
         spine_index = spine_paths.get(entry["href"], -1)
-        children = _resolve_toc_to_spine(entry["children"], spine_paths)
+        children = resolve_toc_to_spine(entry["children"], spine_paths)
         if spine_index < 0 and not children:
             continue
         title = entry["title"] or (

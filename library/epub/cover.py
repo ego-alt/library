@@ -12,7 +12,7 @@ from bs4 import BeautifulSoup
 from lxml import etree
 
 from ..images import guess_cover_mimetype_from_bytes
-from .package import namespaces
+from .package import namespaces, read_package
 
 logger = logging.getLogger(__name__)
 
@@ -37,16 +37,7 @@ def _discover_cover_path_in_open_zip(z: zipfile.ZipFile) -> str:
     Tries EPUB2 ``<meta name="cover" content="id"/>`` first, then EPUB3 manifest
     items marked ``properties="... cover-image ..."``.
     """
-    t = etree.fromstring(z.read("META-INF/container.xml"))
-    root_el = t.xpath("/u:container/u:rootfiles/u:rootfile", namespaces=namespaces)
-    if not root_el:
-        raise ValueError("EPUB container has no rootfile")
-    rootfile_path = root_el[0].get("full-path")
-    if not rootfile_path:
-        raise ValueError("EPUB rootfile missing full-path attribute")
-    rootfile_path = rootfile_path.replace("\\", "/")
-
-    t = etree.fromstring(z.read(rootfile_path))
+    rootfile_path, t = read_package(z)
     opf_dir = posixpath.dirname(rootfile_path)
 
     href = None
@@ -163,10 +154,9 @@ def read_epub_cover(epub_file_path: str, cover_path: str | None = None) -> bytes
 _COVER_EXTENSIONS = {"image/png": ".png", "image/gif": ".gif", "image/webp": ".webp"}
 
 
-def _add_cover_to_opf(opf_bytes: bytes, href: str, mimetype: str) -> bytes:
+def _add_cover_to_opf(opf, href: str, mimetype: str) -> bytes:
     """The package document with a new cover image in its manifest, marked both ways
     readers look for one: EPUB3's cover-image property and EPUB2's <meta name="cover">."""
-    opf = etree.fromstring(opf_bytes)
     ns = namespaces["opf"]
     manifest = opf.find(f"{{{ns}}}manifest")
     metadata = opf.find(f"{{{ns}}}metadata")
@@ -188,11 +178,10 @@ def update_epub_cover(epub_file_path: str, new_cover_bytes: bytes) -> str:
             opf_path = new_opf = None
         except ValueError:
             # No cover yet: put the image beside the package document and list it there
-            container = etree.fromstring(zin.read("META-INF/container.xml"))
-            opf_path = container.xpath("/u:container/u:rootfiles/u:rootfile", namespaces=namespaces)[0].get("full-path").replace("\\", "/")
+            opf_path, opf = read_package(zin)
             mimetype = guess_cover_mimetype_from_bytes(new_cover_bytes) or "image/jpeg"
             href = "library-cover" + _COVER_EXTENSIONS.get(mimetype, ".jpg")
-            new_opf = _add_cover_to_opf(zin.read(opf_path), href, mimetype)
+            new_opf = _add_cover_to_opf(opf, href, mimetype)
             cover_path_inside = posixpath.join(posixpath.dirname(opf_path), href)
 
         # Create a temporary file that will become the updated EPUB

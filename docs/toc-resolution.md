@@ -33,7 +33,7 @@ when the current one yields nothing usable.
 4. Synthetic       (flat "Section 1 … N" list with synthetic=True)
 ```
 
-Each layer's output is passed through `_resolve_toc_to_spine()`, which maps
+Each layer's output is passed through `resolve_toc_to_spine()`, which maps
 hrefs to spine indices and drops entries that don't match any spine item.
 We move to the next layer **only when the current one resolves to zero
 entries** — even one valid entry from the publisher is trusted over
@@ -148,10 +148,10 @@ page and synthetic.
 | File | Purpose |
 |---|---|
 | `library/epub/structure.py:get_epub_structure()` | Orchestrator — runs the chain. |
-| `library/epub/toc.py:_read_epub_toc()` | Layers 1 & 2 (nav doc, NCX). |
-| `library/epub/toc.py:_find_contents_page()` | Layer 3. |
+| `library/epub/toc.py:read_epub_toc()` | Layers 1 & 2 (nav doc, NCX). |
+| `library/epub/toc.py:find_contents_page()` | Layer 3. |
 | `library/epub/toc.py:_has_contents_marker()` | Layer 3 — Factor 1. |
-| `library/epub/toc.py:_resolve_toc_to_spine()` | Maps href → spine index, drops misses. |
+| `library/epub/toc.py:resolve_toc_to_spine()` | Maps href → spine index, drops misses. |
 | `library/epub/chapters.py:get_chapter_title()` | Used by frontend backfill on layer 4. |
 | `library/static/js/reader.js` | Renders the sidebar; backfills synthetic titles. |
 | `tests/test_utils.py` | Coverage for every layer + heuristic. |

@@ -2,6 +2,8 @@
 
 import logging
 
+from lxml import etree
+
 logger = logging.getLogger(__name__)
 
 namespaces = {
@@ -12,6 +14,18 @@ namespaces = {
     "u": "urn:oasis:names:tc:opendocument:xmlns:container",
     "xsi": "http://www.w3.org/2001/XMLSchema-instance",
 }
+
+
+def read_package(z) -> tuple[str, etree._Element]:
+    """The package document's path inside an open EPUB, and its parsed root.
+    ValueError if the container doesn't name one."""
+    container = etree.fromstring(z.read("META-INF/container.xml"))
+    rootfiles = container.xpath("/u:container/u:rootfiles/u:rootfile", namespaces=namespaces)
+    path = rootfiles[0].get("full-path") if rootfiles else None
+    if not path:
+        raise ValueError("EPUB container names no package document")
+    path = path.replace("\\", "/")
+    return path, etree.fromstring(z.read(path))
 
 
 def extract_metadata(epub_book):
