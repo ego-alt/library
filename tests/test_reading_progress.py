@@ -122,3 +122,20 @@ def test_books_carry_when_you_last_read_them_and_filter_by_it(standard_client, s
     every = {b["title"]: b["last_read"] for b in standard_client.get("/load_more/0?view=all").get_json()}
     assert every["Never Opened"] is None and every["Last Year"].startswith("2025-12-31")
     assert standard_client.get("/load_more/0?read_from=last year").status_code == 400
+
+
+def test_books_filter_by_one_exact_tag_and_read_dates_in_a_time_zone(standard_client, standard_user, book_dir):
+    noir = _add_book(book_dir, "n.epub", "The Big Sleep")
+    titled = _add_book(book_dir, "t.epub", "Noir Tales")
+    standard_client.post(f"/book_metadata/{noir.filename}", json={"tags": ["Noir"]})
+    standard_client.post(f"/book_metadata/{titled.filename}", json={"tags": ["Noirish"]})
+    assert [b["title"] for b in standard_client.get("/load_more/0?tag=noir").get_json()] == ["The Big Sleep"]
+    assert len(standard_client.get("/load_more/0?q=noir").get_json()) == 2, "the search box still matches words"
+    # 23:30 UTC on 31 Dec is already 1 Jan in Hong Kong.
+    db.session.add(Bookmark(user_id=standard_user.id, book_id=noir.id, status=BookProgressChoice.FINISHED,
+                            last_read=datetime(2025, 12, 31, 23, 30, tzinfo=timezone.utc)))
+    db.session.commit()
+    in_2026 = "/load_more/0?view=finished&read_from=2026-01-01&read_to=2026-12-31"
+    assert standard_client.get(in_2026).get_json() == []
+    assert [b["title"] for b in standard_client.get(in_2026 + "&tz=Asia/Hong_Kong").get_json()] == ["The Big Sleep"]
+    assert standard_client.get(in_2026 + "&tz=Mars/Base").status_code == 400

@@ -1,5 +1,6 @@
 import os
 from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import (
     Blueprint,
@@ -100,13 +101,18 @@ def _filtered_book_query(filters=None, view=VIEW_ALL):
     if not filters:
         return query
 
-    # When you last read it, from..to (UTC dates, inclusive): "what did I read in
-    # 2026" is the finished view with a year's range.
+    # When you last read it, from..to (dates, inclusive, in `tz`, else UTC): "what
+    # did I read in 2026" is the finished view with a year's range.
     if current_user.is_authenticated and (filters.get("read_from") or filters.get("read_to")):
+        zone = filters.get("tz") or UTC
         if start := filters.get("read_from"):
-            query = query.filter(Bookmark.last_read >= datetime.combine(start, time.min, tzinfo=UTC))
+            query = query.filter(Bookmark.last_read >= datetime.combine(start, time.min, tzinfo=zone))
         if end := filters.get("read_to"):
-            query = query.filter(Bookmark.last_read < datetime.combine(end + timedelta(days=1), time.min, tzinfo=UTC))
+            query = query.filter(Bookmark.last_read < datetime.combine(end + timedelta(days=1), time.min, tzinfo=zone))
+
+    # One of your tags exactly (any case), unlike the search box's words.
+    if current_user.is_authenticated and (tag := filters.get("tag")):
+        query = query.filter(_tag_match(db.func.lower(Tag.name) == tag.lower()))
 
     if q := filters.get("q"):
         for word in q.split():
@@ -221,6 +227,13 @@ def load_more(offset):
                 filters[key] = date.fromisoformat(value)
             except ValueError:
                 return jsonify({"error": "Give dates as YYYY-MM-DD."}), 400
+    if tag := (request.args.get("tag") or "").strip():
+        filters["tag"] = tag
+    if tz := request.args.get("tz"):
+        try:
+            filters["tz"] = ZoneInfo(tz)
+        except (ZoneInfoNotFoundError, ValueError):
+            return jsonify({"error": f"Unknown time zone {tz}."}), 400
     view = _requested_view()
     images = get_covers(offset, BOOKS_PER_LOAD, filters, view=view)
     response = jsonify(images)
