@@ -11,7 +11,7 @@ from urllib.parse import unquote
 from bs4 import BeautifulSoup
 from lxml import etree
 
-from ..images import guess_cover_mimetype_from_bytes
+from ..images import cover_mimetype, guess_cover_mimetype_from_bytes, prepare_cover
 from .package import namespaces, read_package
 
 logger = logging.getLogger(__name__)
@@ -151,56 +151,67 @@ def read_epub_cover(epub_file_path: str, cover_path: str | None = None) -> bytes
         )
 
 
-_COVER_EXTENSIONS = {"image/png": ".png", "image/gif": ".gif", "image/webp": ".webp"}
+NEW_COVER = "library-cover.jpg"
+_PICTURES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
 
 
-def _add_cover_to_opf(opf, href: str, mimetype: str) -> bytes:
-    """The package document with a new cover image in its manifest, marked both ways
-    readers look for one: EPUB3's cover-image property and EPUB2's <meta name="cover">."""
+def _add_cover_to_opf(opf, href: str) -> bytes:
+    """The package document with a new JPEG cover in its manifest, marked both ways
+    readers look for one: EPUB3's cover-image property and EPUB2's <meta name="cover">.
+    Whatever was marked before no longer is."""
     ns = namespaces["opf"]
     manifest = opf.find(f"{{{ns}}}manifest")
     metadata = opf.find(f"{{{ns}}}metadata")
     if manifest is None or metadata is None:
         raise ValueError("Package document has no manifest or metadata")
+    for item in manifest.findall(f"{{{ns}}}item[@properties]"):
+        kept = [p for p in item.get("properties").split() if p != "cover-image"]
+        if kept:
+            item.set("properties", " ".join(kept))
+        else:
+            del item.attrib["properties"]
+    for meta in metadata.findall(f"{{{ns}}}meta[@name='cover']"):
+        metadata.remove(meta)
     ids = {item.get("id") for item in manifest}
     item_id = next(i for i in ("cover-image", "cover-image-1", "cover-image-2", "library-cover") if i not in ids)
-    etree.SubElement(manifest, f"{{{ns}}}item", {"id": item_id, "href": href, "media-type": mimetype, "properties": "cover-image"})
+    etree.SubElement(manifest, f"{{{ns}}}item", {"id": item_id, "href": href, "media-type": "image/jpeg", "properties": "cover-image"})
     etree.SubElement(metadata, f"{{{ns}}}meta", {"name": "cover", "content": item_id})
     return etree.tostring(opf, xml_declaration=True, encoding="utf-8")
 
 
+def _picture_in_place(z: zipfile.ZipFile) -> str | None:
+    """The path of the book's cover if it's a picture that's really there, so a new
+    one can take its place; None for no cover, an SVG or a page wrapped round one."""
+    try:
+        path = _discover_cover_path_in_open_zip(z)
+    except ValueError:
+        return None
+    return path if path.lower().endswith(_PICTURES) and path in z.namelist() else None
+
+
 def update_epub_cover(epub_file_path: str, new_cover_bytes: bytes) -> str:
-    """Replace the cover image in the EPUB file with new cover bytes, or add one to a
-    book that has none. Returns the cover's path inside the EPUB."""
-    with zipfile.ZipFile(epub_file_path, "r") as zin:
-        try:
-            cover_path_inside = _discover_cover_path_in_open_zip(zin)
-            opf_path = new_opf = None
-        except ValueError:
-            # No cover yet: put the image beside the package document and list it there
+    """Give the EPUB a new cover, in the old one's place or, without one to replace,
+    as NEW_COVER beside the package document. Returns its path inside the EPUB.
+    NotAnImageError, leaving the book alone, if it isn't a picture."""
+    with zipfile.ZipFile(epub_file_path) as zin:
+        changed = {}
+        cover_path = _picture_in_place(zin)
+        if cover_path is None:
             opf_path, opf = read_package(zin)
-            mimetype = guess_cover_mimetype_from_bytes(new_cover_bytes) or "image/jpeg"
-            href = "library-cover" + _COVER_EXTENSIONS.get(mimetype, ".jpg")
-            new_opf = _add_cover_to_opf(opf, href, mimetype)
-            cover_path_inside = posixpath.join(posixpath.dirname(opf_path), href)
+            changed[opf_path] = _add_cover_to_opf(opf, NEW_COVER)
+            cover_path = posixpath.join(posixpath.dirname(opf_path), NEW_COVER)
+        changed[cover_path] = prepare_cover(new_cover_bytes, cover_mimetype(cover_path))
 
-        # Create a temporary file that will become the updated EPUB
-        temp_fd, temp_path = tempfile.mkstemp(suffix=".epub")
-        os.close(temp_fd)
-
-        with zipfile.ZipFile(temp_path, "w") as zout:
-            for item in zin.infolist():
-                if item.filename == cover_path_inside:
-                    # Replace the cover image with the new image bytes
-                    zout.writestr(item, new_cover_bytes)
-                elif item.filename == opf_path:
-                    zout.writestr(item, new_opf)
-                else:
-                    # Copy all other original files as-is
-                    zout.writestr(item, zin.read(item.filename))
-            if new_opf is not None:
-                zout.writestr(zipfile.ZipInfo(cover_path_inside), new_cover_bytes, zipfile.ZIP_STORED)
-
-    # Replace the original EPUB file with the updated version
-    shutil.move(temp_path, epub_file_path)
-    return cover_path_inside
+        temp_fd, temp_path = tempfile.mkstemp(prefix=".cover-", suffix=".tmp", dir=os.path.dirname(epub_file_path))
+        try:
+            with os.fdopen(temp_fd, "wb") as temp, zipfile.ZipFile(temp, "w") as zout:
+                for item in zin.infolist():
+                    zout.writestr(item, changed.pop(item.filename, None) or zin.read(item))
+                for path, data in changed.items():
+                    zout.writestr(path, data)
+            shutil.copymode(epub_file_path, temp_path)
+            os.replace(temp_path, epub_file_path)
+        except BaseException:
+            os.remove(temp_path)
+            raise
+    return cover_path

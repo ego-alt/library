@@ -512,7 +512,7 @@ def test_load_more_pages_through_a_large_library(client, app, book_dir):
     assert not {b["filename"] for b in first} & {b["filename"] for b in second}
 
 
-def test_update_cover_adds_a_cover_to_a_book_without(standard_client, app, book_dir):
+def test_update_cover_adds_a_cover_to_a_book_without(admin_client, app, book_dir):
     import io
 
     from library.epub.cover import read_epub_cover
@@ -522,13 +522,24 @@ def test_update_cover_adds_a_cover_to_a_book_without(standard_client, app, book_
     (book_dir / "bare.epub").write_bytes(build_epub3(include_cover=False))
     db.session.add(Book(title="Bare", author="A", filename="bare.epub", cover_path=None, access_level="standard"))
     db.session.commit()
-    jpeg = b"\xff\xd8\xff\xe0UPLOADED"
-    r = standard_client.post(
+    r = admin_client.post(
         "/update_cover",
-        data={"filename": "bare.epub", "cover": (io.BytesIO(jpeg), "c.jpg")},
+        data={"filename": "bare.epub", "cover": (io.BytesIO(_real_png()), "c.png")},
         content_type="multipart/form-data",
     )
     assert r.status_code == 200
     book = Book.query.filter_by(filename="bare.epub").one()
     assert book.cover_path == "OEBPS/library-cover.jpg"
-    assert read_epub_cover(str(book_dir / "bare.epub"), book.cover_path) == jpeg
+    assert read_epub_cover(str(book_dir / "bare.epub"), book.cover_path).startswith(b"\xff\xd8\xff")
+
+
+def _set_cover(client, book, data):
+    import io
+
+    return client.post("/update_cover", data={"filename": book.filename, "cover": (io.BytesIO(data), "c.png")},
+                       content_type="multipart/form-data")
+
+
+def test_update_cover_says_when_it_isnt_a_picture(admin_client, book):
+    r = _set_cover(admin_client, book, b"<html>")
+    assert r.status_code == 400 and "isn't a picture" in r.get_json()["error"]

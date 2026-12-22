@@ -1,3 +1,5 @@
+import io
+import os
 import zipfile
 
 import pytest
@@ -6,7 +8,7 @@ from library.epub.chapters import process_chapter_content
 from library.epub.cover import get_epub_cover_path, read_epub_cover, update_epub_cover
 from library.epub.package import extract_metadata
 from library.epub.structure import get_epub_structure
-from library.images import cover_mimetype
+from library.images import NotAnImageError, cover_mimetype
 from library.utils import rotate_list
 from tests._epub_builder import (
     build_epub2_ncx,
@@ -14,6 +16,14 @@ from tests._epub_builder import (
     build_epub3_xhtml_cover_wrapper,
     build_epub_no_toc,
 )
+
+
+def picture(kind, colour="navy", size=(60, 90)):
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", size, colour).save(out, kind)
+    return out.getvalue()
 
 
 @pytest.fixture
@@ -334,24 +344,51 @@ def test_read_epub_cover_xhtml_wrapper(epub_path):
 
 def test_update_epub_cover_replaces_bytes(epub_path):
     path = epub_path(build_epub3())
-    new_bytes = b"\x89PNG\r\n\x1a\nNEW-COVER-MARKER"
-    update_epub_cover(path, new_bytes)
-
-    # Re-reading must return the new bytes
-    assert read_epub_cover(path, "OEBPS/cover.png") == new_bytes
+    os.chmod(path, 0o644)
+    before = zipfile.ZipFile(path).namelist()
+    assert update_epub_cover(path, picture("JPEG")) == "OEBPS/cover.png"
+    assert read_epub_cover(path, "OEBPS/cover.png").startswith(b"\x89PNG"), "saved as what its name says"
+    assert zipfile.ZipFile(path).namelist() == before, "the same files, none added"
+    assert os.listdir(os.path.dirname(path)) == ["book.epub"] and os.stat(path).st_mode & 0o777 == 0o644
 
 
 def test_update_epub_cover_adds_one_to_a_book_without(epub_path):
     path = epub_path(build_epub3(include_cover=False))
-    jpeg = b"\xff\xd8\xff\xe0NEW-COVER-MARKER"
-    assert update_epub_cover(path, jpeg) == "OEBPS/library-cover.jpg"
+    assert update_epub_cover(path, picture("PNG")) == "OEBPS/library-cover.jpg"
     assert get_epub_cover_path(path) == "OEBPS/library-cover.jpg"
-    assert read_epub_cover(path) == jpeg
+    first = read_epub_cover(path)
+    assert first.startswith(b"\xff\xd8\xff")
     # A second upload replaces it rather than adding another
-    update_epub_cover(path, jpeg + b"2")
-    assert read_epub_cover(path) == jpeg + b"2"
+    update_epub_cover(path, picture("PNG", "red"))
+    assert read_epub_cover(path) != first
     with zipfile.ZipFile(path) as z:
         assert sum(n.endswith("library-cover.jpg") for n in z.namelist()) == 1
+
+
+def test_update_epub_cover_leaves_a_cover_page_alone(epub_path):
+    path = epub_path(build_epub3_xhtml_cover_wrapper())
+    page = zipfile.ZipFile(path).read("OEBPS/cover.xhtml")
+    assert update_epub_cover(path, picture("PNG")) == "OEBPS/library-cover.jpg"
+    assert zipfile.ZipFile(path).read("OEBPS/cover.xhtml") == page
+    assert get_epub_cover_path(path) == "OEBPS/library-cover.jpg"
+
+
+def test_update_epub_cover_refuses_what_isnt_a_picture(epub_path):
+    path = epub_path(build_epub3())
+    before = open(path, "rb").read()
+    for junk in (b"", b"<html>not found</html>", picture("JPEG")[:200]):
+        with pytest.raises(NotAnImageError):
+            update_epub_cover(path, junk)
+    assert open(path, "rb").read() == before and os.listdir(os.path.dirname(path)) == ["book.epub"]
+
+
+def test_a_huge_cover_is_made_smaller(epub_path):
+    from PIL import Image
+
+    path = epub_path(build_epub3())
+    update_epub_cover(path, picture("JPEG", size=(4000, 6000)))
+    with Image.open(io.BytesIO(read_epub_cover(path))) as img:
+        assert img.size == (1600, 2400)
 
 
 # --- extract_metadata -----------------------------------------------------------

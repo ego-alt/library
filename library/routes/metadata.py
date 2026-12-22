@@ -5,6 +5,7 @@ from flask_login import current_user
 
 from ..choices import AccessLevelChoice
 from ..epub.cover import update_epub_cover
+from ..images import NotAnImageError
 from ..models import Book, Bookmark, BookProgressChoice, Tag, book_tags, db
 from ..utils import display_author
 from ._helpers import (
@@ -186,10 +187,8 @@ def list_user_tags():
 @metadata_blueprint.route("/update_cover", methods=["POST"])
 @json_login_required
 def update_cover():
-    """
-    Update the cover image for a book. This route expects a file input named 'cover'
-    and a form field 'filename' for locating the corresponding book.
-    """
+    """Give a book a new cover, kept inside its EPUB: a file named 'cover' and the
+    book's 'filename'."""
     if "cover" not in request.files or "filename" not in request.form:
         return jsonify({"error": "Choose an image to use as the cover."}), 400
 
@@ -209,6 +208,8 @@ def update_cover():
             "cover": cover_url(book),
             "thumb": cover_url(book, width=400),
         })
+    except NotAnImageError as e:
+        return jsonify({"error": str(e)}), 400
     except Exception as e:
         current_app.logger.error(f"Error updating cover: {str(e)}")
         return jsonify({"error": "Couldn't change the cover. Try a JPG or PNG."}), 500

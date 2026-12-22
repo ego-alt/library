@@ -12,6 +12,9 @@ _COVER_MIMETYPES = {
 }
 
 
+MAX_COVER_SIZE = (1600, 2560)
+
+
 def cover_mimetype(cover_path: str) -> str:
     ext = os.path.splitext(cover_path or "")[1].lower()
     return _COVER_MIMETYPES.get(ext, "image/jpeg")
@@ -53,6 +56,31 @@ def make_thumbnail(image_bytes: bytes, width: int) -> bytes:
         out = BytesIO()
         img.save(out, "WEBP", quality=80, method=4)
         return out.getvalue()
+
+
+class NotAnImageError(ValueError):
+    pass
+
+
+def prepare_cover(image_bytes: bytes, mimetype: str) -> bytes:
+    """An uploaded picture as a cover of the given type (JPEG, PNG, GIF or WebP):
+    upright, and no bigger than MAX_COVER_SIZE. NotAnImageError if it can't be read."""
+    from io import BytesIO
+
+    from PIL import Image, ImageOps
+
+    kind = {"image/png": "PNG", "image/gif": "GIF", "image/webp": "WEBP"}.get(mimetype, "JPEG")
+    try:
+        with Image.open(BytesIO(image_bytes)) as opened:
+            img = ImageOps.exif_transpose(opened).convert("RGBA")
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
+        raise NotAnImageError("That isn't a picture the library can read. Try a JPG or PNG.") from e
+    img.thumbnail(MAX_COVER_SIZE, Image.LANCZOS)
+    page = Image.new("RGB", img.size, "white")
+    page.paste(img, mask=img.getchannel("A"))
+    out = BytesIO()
+    page.save(out, kind, quality=90)
+    return out.getvalue()
 
 
 # Fallback covers: two saturated inks per book, picked from a hash of the
