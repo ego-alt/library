@@ -14,7 +14,7 @@ from xml.etree import ElementTree as ET
 
 import httpx
 
-from ..config import USER_AGENT
+from ..http import http_client, newznab_url
 
 COMICS_CATEGORY = "7030"
 BOOKS_CATEGORY = "7020"
@@ -108,34 +108,32 @@ def categories(indexer: dict, kind: str) -> str:
     return indexer.get("categories") or COMICS_CATEGORY
 
 
+def _ask(indexer: dict, transport: httpx.BaseTransport | None, timeout: float, **params) -> httpx.Response:
+    with http_client(transport, timeout=timeout, follow_redirects=True) as http:
+        return http.get(newznab_url(indexer["url"]), params={**params, "apikey": indexer.get("api_key", "")})
+
+
 def search(indexer: dict, query: str, kind: str = "comic", transport: httpx.BaseTransport | None = None) -> list[Release]:
     """Search one indexer config ({name, kind, url, api_key, categories,
     book_categories}) for books or comics (`kind`)."""
     protocol = "torrent" if indexer.get("kind") == "torznab" else "usenet"
-    base = indexer["url"].rstrip("/")
-    # Prowlarr/Jackett give the full .../api URL; a plain Newznab host doesn't.
-    url = base if base.endswith("/api") else f"{base}/api"
-    params = {"t": "search", "q": query, "cat": categories(indexer, kind), "apikey": indexer.get("api_key", ""), "limit": 100}
+    name = indexer.get("name", indexer["url"].rstrip("/"))
     try:
-        with httpx.Client(timeout=30, headers={"User-Agent": USER_AGENT}, follow_redirects=True, transport=transport) as http:
-            response = http.get(url, params=params)
+        response = _ask(indexer, transport, 30, t="search", q=query, cat=categories(indexer, kind), limit=100)
     except httpx.HTTPError as e:
-        raise IndexerError(f"{indexer.get('name', base)} isn't answering.") from e
+        raise IndexerError(f"{name} isn't answering.") from e
     if response.status_code in (401, 403):
-        raise IndexerError(f"{indexer.get('name', base)} refused the API key.")
+        raise IndexerError(f"{name} refused the API key.")
     if response.status_code >= 400:
-        raise IndexerError(f"{indexer.get('name', base)} answered {response.status_code}.")
-    return parse_feed(response.content, indexer.get("name", base), protocol)
+        raise IndexerError(f"{name} answered {response.status_code}.")
+    return parse_feed(response.content, name, protocol)
 
 
 def test(indexer: dict, transport: httpx.BaseTransport | None = None) -> str:
     """Check an indexer answers; returns a sentence for Settings."""
     kind = indexer.get("kind", "newznab")
-    base = indexer["url"].rstrip("/")
-    url = base if base.endswith("/api") else f"{base}/api"
     try:
-        with httpx.Client(timeout=20, headers={"User-Agent": USER_AGENT}, follow_redirects=True, transport=transport) as http:
-            response = http.get(url, params={"t": "caps", "apikey": indexer.get("api_key", "")})
+        response = _ask(indexer, transport, 20, t="caps")
     except httpx.HTTPError as e:
         raise IndexerError(f"Didn't answer ({e.__class__.__name__}).") from e
     if response.status_code >= 400:

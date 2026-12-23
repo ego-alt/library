@@ -3,7 +3,7 @@ No key needed; covers come from covers.openlibrary.org."""
 
 import httpx
 
-from ..config import USER_AGENT
+from ..http import http_client
 
 SEARCH_URL = "https://openlibrary.org/search.json"
 COVER_URL = "https://covers.openlibrary.org/b/id/{}-M.jpg"
@@ -27,7 +27,7 @@ def search(query: str, limit: int = 20, transport: httpx.BaseTransport | None = 
         query = by_title(query)
     params = {"q": query, "limit": limit, "fields": "key,title,author_name,first_publish_year,cover_i"}
     try:
-        with httpx.Client(timeout=20, headers={"User-Agent": USER_AGENT}, transport=transport) as http:
+        with http_client(transport) as http:
             response = http.get(SEARCH_URL, params=params)
     except httpx.HTTPError as e:
         raise OpenLibraryError("Open Library isn't answering right now. Try again in a moment.") from e

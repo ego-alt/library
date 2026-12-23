@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import httpx
 
 from .. import settings
-from ..config import USER_AGENT
+from ..http import http_client, newznab_url
 
 
 class ClientError(Exception):
@@ -53,9 +53,8 @@ class SABnzbd:
         if not config.get("url") or not config.get("api_key"):
             raise ClientError("SABnzbd isn't set up.")
         self.config = config
-        base = config["url"].rstrip("/")
-        self.url = base if base.endswith("/api") else f"{base}/api"
-        self.http = httpx.Client(timeout=20, headers={"User-Agent": USER_AGENT}, transport=transport)
+        self.url = newznab_url(config["url"])
+        self.http = http_client(transport)
 
     def _call(self, mode: str, **params) -> dict:
         params.update(mode=mode, apikey=self.config["api_key"], output="json")
@@ -122,7 +121,7 @@ class QBittorrent:
             raise ClientError("qBittorrent isn't set up.")
         self.config = config
         self.base = config["url"].rstrip("/")
-        self.http = httpx.Client(timeout=20, headers={"User-Agent": USER_AGENT, "Referer": self.base}, transport=transport)
+        self.http = http_client(transport, headers={"Referer": self.base})
         self._logged_in = False
 
     def _login(self):

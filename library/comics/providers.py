@@ -22,7 +22,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from .. import settings
-from ..config import USER_AGENT
+from ..http import http_client
 
 
 class ProviderError(Exception):
@@ -78,7 +78,7 @@ class ComicVine:
         if not api_key:
             raise ProviderError("Add a ComicVine API key in Settings.")
         self.api_key = api_key
-        self.http = httpx.Client(timeout=20, headers={"User-Agent": USER_AGENT}, transport=transport)
+        self.http = http_client(transport)
 
     def _get(self, path: str, **params) -> dict:
         self.throttle.wait()
@@ -155,7 +155,7 @@ class Metron:
     def __init__(self, username: str, password: str, transport: httpx.BaseTransport | None = None):
         if not (username and password):
             raise ProviderError("Add your Metron username and password in Settings.")
-        self.http = httpx.Client(timeout=20, auth=(username, password), headers={"User-Agent": USER_AGENT}, transport=transport)
+        self.http = http_client(transport, auth=(username, password))
 
     def _get(self, url: str, **params) -> dict:
         self.throttle.wait()
