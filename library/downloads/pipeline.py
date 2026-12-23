@@ -295,6 +295,15 @@ def cancel(download: Download) -> None:
     fail(download, "Cancelled.", DL_CANCELLED)
 
 
+def drop(item) -> None:
+    """Stop looking for an item, cancelling what's downloading for it."""
+    if any(d.status == DL_IMPORTING for d in item.downloads):
+        raise ImportingError(TOO_LATE)
+    for download in item.downloads:
+        if download.status in DL_ACTIVE:
+            cancel(download)
+
+
 def retry(download: Download) -> Download | None:
     """Block this release and grab the next best, if any."""
     if download.status in DL_ACTIVE:

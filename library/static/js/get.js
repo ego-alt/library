@@ -47,7 +47,7 @@ function bookCard(book) {
 
 async function undoAsk(book, card) {
     try {
-        await apiFetch(`/api/book-requests/${book.request_id}`, {method: 'DELETE'});
+        await apiFetch(`/api/wanted/book/${book.request_id}`, {method: 'DELETE'});
         book.status = null;
         setCaption(card, [book.author, book.year]);
     } catch (err) { showToast(err.message, 'error'); }

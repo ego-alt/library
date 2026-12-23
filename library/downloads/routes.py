@@ -38,11 +38,13 @@ from . import clients, indexers, pipeline, schedule
 from .models import (
     DL_ACTIVE,
     DL_FAILED,
-    DL_IMPORTING,
+    DOWNLOADED,
     KIND_BOOK,
     KINDS,
+    SKIPPED,
     WANTED,
     Download,
+    set_wanted,
 )
 
 downloads_blueprint = Blueprint("downloads", __name__)
@@ -242,16 +244,21 @@ def get_book_by_title():
     return jsonify({**answer, "status": book_request.status, "can_search": bool(settings.get("indexers"))})
 
 
-@downloads_blueprint.delete("/api/book-requests/<int:request_id>")
+@downloads_blueprint.delete("/api/wanted/<kind>/<int:item_id>")
 @json_admin_required
-def delete_book_request(request_id):
-    book_request = _wanted_item(KIND_BOOK, request_id)
-    if any(d.status == DL_IMPORTING for d in book_request.downloads):
-        return jsonify({"error": pipeline.TOO_LATE}), 409
-    for download in book_request.downloads:
-        if download.status in DL_ACTIVE:
-            pipeline.cancel(download)
-    db.session.delete(book_request)
+def drop_wanted(kind, item_id):
+    """Stop looking for a book or an issue, cancelling its download if there is one."""
+    item = _wanted_item(kind, item_id)
+    if kind != KIND_BOOK and item.status == DOWNLOADED:
+        return jsonify({"error": "It's in the library already."}), 409
+    try:
+        pipeline.drop(item)
+    except pipeline.ImportingError as e:
+        return jsonify({"error": str(e)}), 409
+    if kind == KIND_BOOK:
+        db.session.delete(item)
+    else:
+        set_wanted(item, SKIPPED)
     db.session.commit()
     return jsonify({"ok": True})
 

@@ -183,6 +183,25 @@ def test_cancelled_is_its_own_status_and_blocks_that_release(app, admin_client, 
     assert fake_client.added[-1][1] == "Saga 066 (2024) (webrip)"
 
 
+def test_dropping_an_issue_cancels_its_download_and_skips_it(app, admin_client, issue, fake_client):
+    pipeline.search_wanted()
+    assert admin_client.delete(f"/api/wanted/comic/{issue.id}").status_code == 200
+    assert ComicDownload.query.one().status == DL_CANCELLED and issue.status == SKIPPED
+    assert pipeline.search_wanted() == 0
+
+
+def test_an_issue_thats_here_or_arriving_cant_be_dropped(app, admin_client, issue, fake_client):
+    pipeline.search_wanted()
+    download = ComicDownload.query.one()
+    download.status = DL_IMPORTING
+    db.session.commit()
+    assert admin_client.delete(f"/api/wanted/comic/{issue.id}").status_code == 409
+    issue.status = DOWNLOADED
+    db.session.commit()
+    assert admin_client.delete(f"/api/wanted/comic/{issue.id}").status_code == 409
+    assert issue.status == DOWNLOADED
+
+
 def test_an_importing_download_cant_be_cancelled(app, admin_client, issue, fake_client):
     pipeline.search_wanted()
     download = ComicDownload.query.one()

@@ -128,7 +128,7 @@ function initWanted() {
             canSearch ? {label: 'Find now', onClick: () => findItem(row)} : null,
             canSearch ? {label: 'Choose a release…', onClick: () => pickRelease({kind: row.dataset.kind, id: row.dataset.itemId, label: row.dataset.label, onGrab: () => { removeRows([row]); boost(); }})} : null,
             book
-                ? {label: 'Stop looking…', danger: true, onClick: () => confirmMenu(anchor, `Stop looking for ${row.dataset.label}?`, [{label: 'Keep looking'}, {label: 'Stop looking', danger: true, onClick: () => run(() => apiFetch(`/api/book-requests/${row.dataset.itemId}`, {method: 'DELETE'}), () => removeRows([row]))}])}
+                ? {label: 'Stop looking…', danger: true, onClick: () => confirmMenu(anchor, `Stop looking for ${row.dataset.label}?`, [{label: 'Keep looking'}, {label: 'Stop looking', danger: true, onClick: () => run(() => apiFetch(`/api/wanted/book/${row.dataset.itemId}`, {method: 'DELETE'}), () => removeRows([row]))}])}
                 : {label: 'Skip', onClick: () => run(() => apiFetch(`/comics/api/issues/${row.dataset.itemId}`, {method: 'PATCH', body: {status: 'skipped'}}), () => removeRows([row]))},
         ];
     }
@@ -183,7 +183,7 @@ function initDownloadLists() {
 
     function stopLooking(d, anchor) {
         if (d.kind === 'book') {
-            confirmMenu(anchor, `Stop looking for ${d.item.label}?`, [{label: 'Keep looking'}, {label: 'Stop looking', danger: true, onClick: () => act(`/api/book-requests/${d.item.id}`, 'DELETE', 'Stopped looking')}]);
+            confirmMenu(anchor, `Stop looking for ${d.item.label}?`, [{label: 'Keep looking'}, {label: 'Stop looking', danger: true, onClick: () => act(`/api/wanted/book/${d.item.id}`, 'DELETE', 'Stopped looking')}]);
         } else {
             act(`/comics/api/issues/${d.item.id}`, 'PATCH', 'Skipped', {status: 'skipped'});
         }

@@ -133,7 +133,7 @@ def test_get_api_requests_a_book_once(admin_client, comic_dir):
     page = admin_client.get("/downloads").data.decode()
     assert "Piranesi" in page and 'data-kind="book"' in page
     request_id = first.get_json()["id"]
-    assert admin_client.delete(f"/api/book-requests/{request_id}").status_code == 200
+    assert admin_client.delete(f"/api/wanted/book/{request_id}").status_code == 200
     assert BookRequest.query.count() == 0
 
 
