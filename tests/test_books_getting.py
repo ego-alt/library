@@ -46,11 +46,17 @@ def test_score_picks_the_epub_and_says_why_not_the_rest(app, wanted):
     assert [n for _, n in notes.values()][1:] == ["An audiobook", "Not an EPUB", "Another title", "No author name"]
 
 
-def test_surname():
-    assert getting.author_surname("Ursula K. Le Guin") == "guin"
-    assert getting.author_surname("Terry Pratchett, Neil Gaiman") == "pratchett"
-    assert getting.author_surname("Judt, Tony") == "judt"
-    assert getting.author_surname("Martin Luther King Jr.") == "king"
+@pytest.mark.parametrize("name, note", [
+    ("Some Unrelated Thriller - John Smith epub", "Another title"),
+    ("三體 - 某人 epub", "No author name"),
+    ("劉慈欣 三體 有聲書", "An audiobook"),
+    ("[劉慈欣] 三體 epub", ""),
+])
+def test_a_chinese_book_is_only_matched_by_its_own_releases(app, name, note):
+    request, _ = getting.request_book({"title": "三體", "author": "劉慈欣"}, None)
+    release = indexers.Release(title=name, url="https://idx/1", indexer="Geek", protocol="usenet", size=900000)
+    score = getting.score_release(release, request, settings.get_all(), set())
+    assert (score is not None) is (note == "") and release.note == note
 
 
 class FakeClient:

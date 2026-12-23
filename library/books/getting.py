@@ -4,7 +4,6 @@ finished download's EPUB joins the library."""
 
 import os
 import re
-import unicodedata
 
 from flask import url_for
 
@@ -13,33 +12,18 @@ from ..downloads.models import KIND_BOOK, WANTED, Download, downloaded, set_want
 from ..models import db
 from .files import NotABookError, add_epub
 from .models import BookRequest
+from .titles import (
+    STOPWORDS,
+    author_surname,
+    main_title,
+    mentions,
+    mentions_title,
+    words,
+)
 
-# Words that don't tell titles apart.
-_STOPWORDS = {"the", "a", "an", "of", "and", "&", "in", "on", "to", "for"}
-_AUDIO = re.compile(r"\b(audiobook|audio ?book|mp3|m4b|aac|flac|unabridged|narrated)\b")
+_AUDIO = re.compile(r"\b(audiobook|audio ?book|mp3|m4b|aac|flac|unabridged|narrated)\b|有[聲声][書书]")
 _OTHER_FORMATS = re.compile(r"\b(pdf|mobi|azw3?|kfx|djvu|cbz|cbr)\b")
 _COLLECTION = re.compile(r"\b(collection|omnibus|box ?set|boxed set|complete works|\d+ books)\b")
-
-
-def _words(text: str) -> list[str]:
-    text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
-    text = text.replace("'", "")
-    return re.findall(r"[a-z0-9]+", text)
-
-
-def _title_words(title: str) -> list[str]:
-    """The words that identify a title: no subtitle ("Dune: Messiah" -> dune,
-    messiah stays; "Sapiens: A Brief History…" -> sapiens), no stopwords."""
-    main = re.split(r"[:(\[]", title or "", maxsplit=1)[0]
-    words = [w for w in _words(main) if w not in _STOPWORDS]
-    return words or _words(main)
-
-
-def author_surname(author: str | None) -> str | None:
-    """The first author's surname: "Ursula K. Le Guin" -> guin, "Terry
-    Pratchett, Neil Gaiman" -> pratchett, catalogue-style "Judt, Tony" -> judt."""
-    words = [w for w in _words((author or "").split(",")[0]) if w not in ("jr", "sr", "ii", "iii")]
-    return words[-1] if words else None
 
 
 def score_release(release, request: BookRequest, opts: dict, blocked: set[str]) -> float | None:
@@ -48,24 +32,22 @@ def score_release(release, request: BookRequest, opts: dict, blocked: set[str]) 
     if release.title in blocked:
         release.note = "Failed before"
         return None
-    words = set(_words(release.title))
-    text = " ".join(_words(release.title))
-    wanted = _title_words(request.title)
-    present = [w for w in wanted if w in words]
-    if len(present) < len(wanted):
+    found = set(words(release.title))
+    text = " ".join(words(release.title))
+    if not mentions_title(release.title, request.title):
         release.note = "Another title"
         return None
     surname = author_surname(request.author)
-    if surname and surname not in words:
+    if surname and not mentions(release.title, surname):
         release.note = "No author name"
         return None
     if _AUDIO.search(text):
         release.note = "An audiobook"
         return None
-    if _COLLECTION.search(text) and not _COLLECTION.search(" ".join(_words(request.title))):
+    if _COLLECTION.search(text) and not _COLLECTION.search(" ".join(words(request.title))):
         release.note = "A collection"
         return None
-    if "epub" not in words and _OTHER_FORMATS.search(text):
+    if "epub" not in found and _OTHER_FORMATS.search(text):
         release.note = "Not an EPUB"
         return None
     title = release.title.lower()
@@ -81,10 +63,10 @@ def score_release(release, request: BookRequest, opts: dict, blocked: set[str]) 
         release.note = "No seeders"
         return None
     # Fewer extra words means a closer match ("Dune" over "Dune Messiah").
-    extra = len(words - set(wanted) - {surname} - _STOPWORDS)
+    extra = len(found - set(words(request.title)) - {surname} - STOPWORDS)
     score = 1.0 - min(extra, 20) / 100
-    score += 0.2 if "epub" in words else 0
-    score += 0.1 if "retail" in words else 0
+    score += 0.2 if "epub" in found else 0
+    score += 0.1 if "retail" in found else 0
     score += sum(0.1 for w in opts["preferred_words"] if w and w.lower() in title)
     if release.seeders:
         score += min(release.seeders, 50) / 1000
@@ -97,8 +79,7 @@ def _best_epub(paths: list[str], request: BookRequest | None) -> str | None:
     if not epubs:
         return None
     if request is not None:
-        wanted = set(_title_words(request.title))
-        named = [p for p in epubs if wanted <= set(_words(os.path.basename(p)))]
+        named = [p for p in epubs if mentions_title(os.path.basename(p), request.title)]
         if named:
             epubs = named
     return max(epubs, key=os.path.getsize)
@@ -124,7 +105,7 @@ class BookKind:
 
     def queries(self, request: BookRequest) -> list[str]:
         """Title and author, then the title alone."""
-        title = " ".join(re.split(r"[:(\[]", request.title, maxsplit=1)[0].split())
+        title = main_title(request.title)
         surname = author_surname(request.author)
         return [f"{title} {surname}", title] if surname else [title]
 
