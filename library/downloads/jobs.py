@@ -24,6 +24,7 @@ from ..comics import files as comic_files
 from ..comics.series import due_for_refresh, refresh_series
 from ..config import DATA_DIR
 from ..models import db
+from ..utils import replacing
 from . import pipeline
 
 logger = logging.getLogger(__name__)
@@ -95,10 +96,8 @@ def status() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = _state_path() + ".tmp"
-    with open(tmp, "w") as f:
+    with replacing(_state_path()) as partial, open(partial, "w") as f:
         json.dump(state, f)
-    os.replace(tmp, _state_path())
 
 
 def run_job(job: str) -> str:

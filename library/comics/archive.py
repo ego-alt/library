@@ -19,6 +19,8 @@ from xml.etree import ElementTree as ET
 
 from PIL import Image
 
+from ..utils import replacing
+
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".avif", ".jxl")
 _MIMETYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp", ".avif": "image/avif", ".jxl": "image/jxl"}
 # WebP can't be wider or taller than this.
@@ -138,25 +140,18 @@ def write_cbz(src: str, dest: str, *, metadata: Callable[[int], tuple[str | None
         pages.sort(key=lambda p: natural_key(p[0]))
 
         width = max(3, len(str(len(pages))))
-        os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
-        partial = f"{dest}.partial"
-        try:
-            with zipfile.ZipFile(partial, "w") as out:
-                for i, (rel, full) in enumerate(pages, 1):
-                    ext = os.path.splitext(rel)[1].lower()
-                    with open(full, "rb") as f:
-                        data = f.read()
-                    # Images are already compressed: store them.
-                    out.writestr(zipfile.ZipInfo(f"{i:0{width}d}{ext}", date_time=(2000, 1, 1, 0, 0, 0)), data, compress_type=zipfile.ZIP_STORED)
-                comicinfo, metroninfo = metadata(len(pages)) if metadata else (None, None)
-                if comicinfo:
-                    out.writestr("ComicInfo.xml", comicinfo, compress_type=zipfile.ZIP_DEFLATED)
-                if metroninfo:
-                    out.writestr("MetronInfo.xml", metroninfo, compress_type=zipfile.ZIP_DEFLATED)
-            os.replace(partial, dest)
-        finally:
-            if os.path.exists(partial):
-                os.remove(partial)
+        with replacing(dest) as partial, zipfile.ZipFile(partial, "w") as out:
+            for i, (rel, full) in enumerate(pages, 1):
+                ext = os.path.splitext(rel)[1].lower()
+                with open(full, "rb") as f:
+                    data = f.read()
+                # Images are already compressed: store them.
+                out.writestr(zipfile.ZipInfo(f"{i:0{width}d}{ext}", date_time=(2000, 1, 1, 0, 0, 0)), data, compress_type=zipfile.ZIP_STORED)
+            comicinfo, metroninfo = metadata(len(pages)) if metadata else (None, None)
+            if comicinfo:
+                out.writestr("ComicInfo.xml", comicinfo, compress_type=zipfile.ZIP_DEFLATED)
+            if metroninfo:
+                out.writestr("MetronInfo.xml", metroninfo, compress_type=zipfile.ZIP_DEFLATED)
         return len(pages)
 
 
@@ -177,9 +172,8 @@ def convert_pages(path: str, pause: float = 0.0) -> bool:
     leave the Pi room for everything else. Returns whether it was rewritten;
     the file is replaced whole, and not at all if it changed meanwhile."""
     before = os.stat(path)
-    partial = f"{path}.webp-partial"
     pages = 0
-    try:
+    with replacing(path) as partial:
         with zipfile.ZipFile(path) as src, zipfile.ZipFile(partial, "w") as out:
             for info in src.infolist():
                 data = src.read(info)
@@ -196,13 +190,11 @@ def convert_pages(path: str, pause: float = 0.0) -> bool:
                 stored = zipfile.ZIP_STORED if _is_page(name) else zipfile.ZIP_DEFLATED
                 out.writestr(zipfile.ZipInfo(name, date_time=info.date_time), data, compress_type=stored)
         after = os.stat(path)
-        if not pages or (after.st_size, after.st_mtime) != (before.st_size, before.st_mtime):
-            return False
-        os.replace(partial, path)
-        return True
-    finally:
-        if os.path.exists(partial):
+        unchanged = (after.st_size, after.st_mtime) == (before.st_size, before.st_mtime)
+        rewritten = pages > 0 and unchanged
+        if not rewritten:
             os.remove(partial)
+    return rewritten
 
 
 def _xml(root: ET.Element) -> str:

@@ -1,5 +1,25 @@
 """Small helpers shared across the library."""
 
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from uuid import uuid4
+
+
+@contextmanager
+def replacing(path: str) -> Iterator[str]:
+    """A temporary path beside `path` to write to, which takes its place at the
+    end, so the file is only ever whole. On an error, or when nothing is left
+    there, `path` stays as it was."""
+    partial = f"{path}.{uuid4().hex}.partial"
+    try:
+        yield partial
+        if os.path.exists(partial):
+            os.replace(partial, path)
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
+
 
 def rotate_list(items: list, n: int) -> list:
     if n == 0:

@@ -107,13 +107,7 @@ def import_file(src: str, issue: ComicIssue, *, remove_source: bool = True) -> C
     dest = os.path.join(comic_dir(), filename)
 
     old = abs_path(issue) if issue.filename else None
-    tmp_dest = f"{dest}.new"
-    try:
-        pages = archive.write_cbz(src, tmp_dest, metadata=lambda pages: (archive.comicinfo_xml(issue, series, pages, original), archive.metroninfo_xml(issue, series, pages, original)))
-        os.replace(tmp_dest, dest)
-    finally:
-        if os.path.exists(tmp_dest):
-            os.remove(tmp_dest)
+    pages = archive.write_cbz(src, dest, metadata=lambda pages: (archive.comicinfo_xml(issue, series, pages, original), archive.metroninfo_xml(issue, series, pages, original)))
     if old and os.path.abspath(old) != os.path.abspath(dest) and os.path.exists(old):
         os.remove(old)
 

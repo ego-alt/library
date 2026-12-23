@@ -1,10 +1,8 @@
 """Finding, reading and replacing the cover inside an EPUB."""
 
 import logging
-import os
 import posixpath
 import shutil
-import tempfile
 import zipfile
 from urllib.parse import unquote
 
@@ -12,6 +10,7 @@ from bs4 import BeautifulSoup
 from lxml import etree
 
 from ..images import cover_mimetype, guess_cover_mimetype_from_bytes, prepare_cover
+from ..utils import replacing
 from .package import namespaces, read_package
 
 logger = logging.getLogger(__name__)
@@ -202,16 +201,11 @@ def update_epub_cover(epub_file_path: str, new_cover_bytes: bytes) -> str:
             cover_path = posixpath.join(posixpath.dirname(opf_path), NEW_COVER)
         changed[cover_path] = prepare_cover(new_cover_bytes, cover_mimetype(cover_path))
 
-        temp_fd, temp_path = tempfile.mkstemp(prefix=".cover-", suffix=".tmp", dir=os.path.dirname(epub_file_path))
-        try:
-            with os.fdopen(temp_fd, "wb") as temp, zipfile.ZipFile(temp, "w") as zout:
+        with replacing(epub_file_path) as partial:
+            with zipfile.ZipFile(partial, "w") as zout:
                 for item in zin.infolist():
                     zout.writestr(item, changed.pop(item.filename, None) or zin.read(item))
                 for path, data in changed.items():
                     zout.writestr(path, data)
-            shutil.copymode(epub_file_path, temp_path)
-            os.replace(temp_path, epub_file_path)
-        except BaseException:
-            os.remove(temp_path)
-            raise
+            shutil.copymode(epub_file_path, partial)
     return cover_path
