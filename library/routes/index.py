@@ -1,4 +1,3 @@
-import os
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -21,6 +20,7 @@ from ..access import (
     json_login_required,
     visible_books,
 )
+from ..books.files import purge_trash
 from ..choices import BookProgressChoice
 from ..epub.cover import read_epub_cover
 from ..extensions import cache
@@ -341,35 +341,6 @@ def restore_book(filename):
     with commit_or_rollback():
         book.deleted_at = None
     return jsonify({"message": "Restored", "title": book.title})
-
-
-def purge_trash(retention_days=None):
-    """Permanently remove books that have been in the trash longer than the
-    retention window — DB row, join-table rows, and the EPUB file. Returns
-    the number purged."""
-    if retention_days is None:
-        retention_days = current_app.config.get("TRASH_RETENTION_DAYS", 30)
-    cutoff = _utcnow() - timedelta(days=retention_days)
-    expired = Book.query.filter(
-        Book.deleted_at.isnot(None), Book.deleted_at < cutoff
-    ).all()
-    for book in expired:
-        epub_path = book.path
-        with commit_or_rollback():
-            # Defensively clear book_tags rows: existing DBs don't have ON DELETE
-            # CASCADE on the join table, so the orphan rows would be left behind.
-            db.session.execute(
-                book_tags.delete().where(book_tags.c.book_id == book.id)
-            )
-            db.session.delete(book)
-        if os.path.exists(epub_path):
-            try:
-                os.remove(epub_path)
-            except OSError as e:
-                current_app.logger.warning(
-                    f"Purged DB row but failed to unlink {epub_path}: {e}"
-                )
-    return len(expired)
 
 
 @index_blueprint.route("/books", methods=["GET"])

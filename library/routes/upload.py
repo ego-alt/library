@@ -4,17 +4,14 @@ import re
 import time
 import uuid
 
-from ebooklib import epub
 from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user
 
 from ..access import json_login_required, visible_books
-from ..books.files import generate_filename, has_toc
+from ..books.files import NoContentsError, NotABookError, read_epub, shelving
 from ..books.titles import same_author, same_title
-from ..epub.cover import get_epub_cover_path, read_epub_cover
-from ..epub.package import extract_metadata
-from ..images import cover_mimetype, fallback_cover_svg, guess_cover_mimetype_from_bytes
-from ..models import Book, commit_or_rollback, db
+from ..epub.cover import read_epub_cover
+from ..images import fallback_cover_svg, image_mimetype
 from ._helpers import attach_tag, book_card, clean_tag_names, get_or_create_tag
 
 upload_blueprint = Blueprint("upload_routes", __name__)
@@ -79,53 +76,31 @@ def upload_book():
     file.save(path)
 
     try:
-        epub_book = epub.read_epub(path, options={"ignore_ncx": True})
-        if not has_toc(path, epub_book):
-            os.remove(path)
-            return jsonify(
-                {
-                    "error": "This book has no table of contents, so it can't be "
-                    "added. Re-exporting it from Calibre usually fixes this."
-                }
-            ), 400
+        found = read_epub(path)
+    except NotABookError as e:
+        os.remove(path)
+        if isinstance(e, NoContentsError):
+            message = "This book has no table of contents, so it can't be added. Re-exporting it from Calibre usually fixes this."
+        else:
+            current_app.logger.error(f"Failed to process EPUB file: {e}")
+            message = "Couldn't read this file. It may be damaged or not a real EPUB."
+        return jsonify({"error": message}), 400
 
-        metadata = extract_metadata(epub_book) or {}
-        try:
-            cover_path = get_epub_cover_path(path)
-            cover_bytes = read_epub_cover(path, cover_path)
-            mimetype = guess_cover_mimetype_from_bytes(cover_bytes)
-            mimetype = mimetype or cover_mimetype(cover_path)
-            cover = (
-                f"data:{mimetype};base64,{base64.b64encode(cover_bytes).decode('ascii')}"
-            )
-        except Exception:
-            cover_path = None
-            cover = (
-                "data:image/svg+xml;base64,"
-                + base64.b64encode(fallback_cover_svg(
-                    metadata.get("title", ""), metadata.get("author", "")
-                )).decode("ascii")
-            )
-
-        # Cover comes back as an inline data URL because no Book row exists yet
-        # to serve via the cached /cover route.
-        return jsonify(
-            {
-                "upload_id": upload_id,
-                "title": metadata.get("title", ""),
-                "author": metadata.get("author", ""),
-                "cover": cover,
-                "cover_path": cover_path,
-                "already_have": _already_have(metadata.get("title", ""), metadata.get("author", "")),
-            }
-        )
-    except Exception as e:
-        if os.path.exists(path):
-            os.remove(path)
-        current_app.logger.error(f"Failed to process EPUB file: {str(e)}")
-        return jsonify(
-            {"error": "Couldn't read this file. It may be damaged or not a real EPUB."}
-        ), 400
+    title, author, cover_path = found["title"] or "", found["author"] or "", found["cover_path"]
+    try:
+        cover = read_epub_cover(path, cover_path)
+    except Exception:
+        cover, cover_path = fallback_cover_svg(title, author), None
+    # Cover comes back as an inline data URL because no Book row exists yet
+    # to serve via the cached /cover route.
+    return jsonify({
+        "upload_id": upload_id,
+        "title": title,
+        "author": author,
+        "cover": f"data:{image_mimetype(cover, cover_path)};base64,{base64.b64encode(cover).decode('ascii')}",
+        "cover_path": cover_path,
+        "already_have": _already_have(title, author),
+    })
 
 
 @upload_blueprint.route("/upload_book/<upload_id>", methods=["DELETE"])
@@ -151,37 +126,16 @@ def upload_book_metadata():
             {"error": "This upload has expired. Choose the file again."}
         ), 400
 
-    title = (data.get("title") or "").strip() or "Untitled"
-    author = (data.get("author") or "").strip() or "Unknown author"
-    book_dir = current_app.config["BOOK_DIR"]
-    filename = generate_filename(title, author, book_dir)
     try:
-        os.replace(path, os.path.join(book_dir, filename))
-    except OSError as e:
-        current_app.logger.error(f"Failed to move upload into library: {e}")
-        return jsonify({"error": "Couldn't save the book file. Try again."}), 500
-
-    try:
-        with commit_or_rollback():
-            book = Book(
-                title=title[:200],
-                author=author[:200],
-                filename=filename,
-                cover_path=data.get("cover_path"),
-                access_level="standard",
-                uploaded_by=current_user.id,
-            )
-            db.session.add(book)
-            db.session.flush()
+        with shelving(
+            path, title=data.get("title"), author=data.get("author"),
+            cover_path=data.get("cover_path"), uploaded_by=current_user.id,
+        ) as book:
             for name in clean_tag_names(data.get("tags")):
                 tag = get_or_create_tag(name, current_user.id)
                 attach_tag(book.id, tag.id, current_user.id)
     except Exception as e:
         current_app.logger.error(f"Failed to add book: {e}")
-        # Put the file back so the uploader can retry.
-        os.replace(os.path.join(book_dir, filename), path)
-        return jsonify(
-            {"error": "Couldn't add the book to the library. Try again."}
-        ), 500
+        return jsonify({"error": "Couldn't add the book to the library. Try again."}), 500
 
     return jsonify({"message": "Book added", "book": book_card(book)})

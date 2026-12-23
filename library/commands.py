@@ -6,14 +6,13 @@ from contextlib import closing
 from datetime import datetime
 
 import click
-from ebooklib import epub
 from flask import current_app
 from flask.cli import with_appcontext
 from sqlalchemy.engine import make_url
 
+from .books.files import purge_trash, read_epub
 from .choices import UserRoleChoice
 from .epub.cover import get_epub_cover_path
-from .epub.package import extract_metadata
 from .models import Book, User, db
 
 logger = logging.getLogger(__name__)
@@ -58,31 +57,16 @@ def import_books_command(directory, access_level):
             continue
 
         try:
-            # Read EPUB file
-            epub_book = epub.read_epub(full_path, options={"ignore_ncx": True})
-            metadata = extract_metadata(epub_book)
-
-            if metadata:
-                # Get cover path within the epub; without one the library draws a fallback cover, as on upload
-                try:
-                    cover_path = get_epub_cover_path(full_path)
-                except Exception:
-                    cover_path = None
-
-                # Create new book record
-                book = Book(
-                    title=metadata["title"],
-                    author=metadata["author"],
-                    filename=filename,
-                    cover_path=cover_path,  # Store the path within the epub
-                    access_level=access_level,
-                )
-                db.session.add(book)
-                success_count += 1
-                logger.info(f"Successfully imported: {filename}")
-            else:
-                error_count += 1
-                logger.error(f"Could not extract metadata from {filename}")
+            found = read_epub(full_path, needs_toc=False)
+            db.session.add(Book(
+                title=found["title"] or "Untitled",
+                author=found["author"] or "Unknown author",
+                filename=filename,
+                cover_path=found["cover_path"],
+                access_level=access_level,
+            ))
+            success_count += 1
+            logger.info(f"Successfully imported: {filename}")
 
         except Exception as e:
             error_count += 1
@@ -269,8 +253,6 @@ def backup_db_command(dest_dir: str, keep: int) -> None:
 @with_appcontext
 def purge_trash_command(days: int | None) -> None:
     """Permanently remove trashed books (DB rows and EPUB files)."""
-    from .routes.index import purge_trash
-
     click.echo(f"Purged {purge_trash(days)} book(s) from the trash.")
 
 

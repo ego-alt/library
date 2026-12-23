@@ -141,3 +141,18 @@ def test_stale_staged_uploads_are_swept(standard_client, book_dir):
     os.utime(staged, (two_days_ago, two_days_ago))
     _stage(standard_client)
     assert not staged.exists()
+
+
+def test_a_failed_confirm_keeps_the_staged_file_to_try_again(standard_client, book_dir, monkeypatch):
+    payload = _stage(standard_client)
+
+    def fail(*args):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr("library.routes.upload.attach_tag", fail)
+    confirm = {"upload_id": payload["upload_id"], "title": "T", "author": "A", "tags": ["x"]}
+    assert standard_client.post("/upload_book_metadata", json=confirm).status_code == 500
+    assert Book.query.count() == 0 and list(book_dir.glob("*.epub")) == []
+    monkeypatch.undo()
+    assert standard_client.post("/upload_book_metadata", json=confirm).status_code == 200
+    assert Book.query.count() == 1

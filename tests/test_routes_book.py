@@ -301,7 +301,7 @@ def test_restore_requires_admin(standard_client, book):
 def test_purge_trash_removes_only_expired_books(app, book, book_dir):
     from datetime import datetime, timedelta, timezone
 
-    from library.routes.index import purge_trash
+    from library.books.files import purge_trash
 
     epub_path = os.path.join(app.config["BOOK_DIR"], book.filename)
     book.deleted_at = datetime.now(timezone.utc) - timedelta(days=5)
@@ -319,7 +319,7 @@ def test_purge_trash_removes_only_expired_books(app, book, book_dir):
 def test_purge_trash_succeeds_even_when_file_missing(app, book):
     from datetime import datetime, timedelta, timezone
 
-    from library.routes.index import purge_trash
+    from library.books.files import purge_trash
 
     os.remove(os.path.join(app.config["BOOK_DIR"], book.filename))
     book.deleted_at = datetime.now(timezone.utc) - timedelta(days=31)
