@@ -12,7 +12,8 @@ from library.models import Book, _utcnow, db
 
 @pytest.fixture
 def ol(monkeypatch):
-    """Open Library answers with whatever rows the test put on .results."""
+    """Open Library answers with whatever rows the test put on .rows, and keeps
+    what it was asked in .asked."""
 
     def search(query):
         search.asked.append(query)

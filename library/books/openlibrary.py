@@ -7,23 +7,23 @@ from ..config import USER_AGENT
 
 SEARCH_URL = "https://openlibrary.org/search.json"
 COVER_URL = "https://covers.openlibrary.org/b/id/{}-M.jpg"
-
-
-SHORTEST_QUERY = 3  # it refuses less, which many Chinese titles are
+MIN_QUERY_LENGTH = 3
 
 
 class OpenLibraryError(Exception):
-    pass
+    """Open Library didn't answer, or refused; says so in words for the user."""
 
 
 def by_title(title: str) -> str:
     """The query for works with these words in their title."""
-    return 'title:"{}"'.format(title.replace('"', " ").strip())
+    words = title.replace('"', " ").strip()
+    return f'title:"{words}"'
 
 
 def search(query: str, limit: int = 20, transport: httpx.BaseTransport | None = None) -> list[dict]:
-    """Works matching a title or author: [{ol_key, title, author, year, cover_url}]."""
-    if len(query) < SHORTEST_QUERY:
+    """Works matching a title or author: [{ol_key, title, author, year, cover_url}].
+    It refuses queries as short as many Chinese titles, so those are asked for by title."""
+    if len(query) < MIN_QUERY_LENGTH:
         query = by_title(query)
     params = {"q": query, "limit": limit, "fields": "key,title,author_name,first_publish_year,cover_i"}
     try:

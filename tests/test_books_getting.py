@@ -4,6 +4,7 @@ import pytest
 from library import settings
 from library.books import getting, openlibrary
 from library.books.models import BookRequest
+from library.books.requests import request_book
 from library.downloads import clients, indexers, pipeline
 from library.downloads.models import (
     DL_DONE,
@@ -30,7 +31,7 @@ FEED = """<?xml version="1.0" encoding="UTF-8"?>
 
 @pytest.fixture
 def wanted(app):
-    request, _ = getting.request_book({"ol_key": "/works/OL59863W", "title": "The Left Hand of Darkness", "author": "Ursula K. Le Guin", "year": 1969}, None)
+    request, _ = request_book({"ol_key": "/works/OL59863W", "title": "The Left Hand of Darkness", "author": "Ursula K. Le Guin", "year": 1969}, None)
     return request
 
 
@@ -53,7 +54,7 @@ def test_score_picks_the_epub_and_says_why_not_the_rest(app, wanted):
     ("[劉慈欣] 三體 epub", ""),
 ])
 def test_a_chinese_book_is_only_matched_by_its_own_releases(app, name, note):
-    request, _ = getting.request_book({"title": "三體", "author": "劉慈欣"}, None)
+    request, _ = request_book({"title": "三體", "author": "劉慈欣"}, None)
     release = indexers.Release(title=name, url="https://idx/1", indexer="Geek", protocol="usenet", size=900000)
     score = getting.score_release(release, request, settings.get_all(), set())
     assert (score is not None) is (note == "") and release.note == note

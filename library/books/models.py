@@ -28,5 +28,10 @@ class BookRequest(db.Model):
     downloads = db.relationship("Download", back_populates="book_request", passive_deletes=True)
 
     @property
+    def shelved_book(self):
+        """The book it became, unless that has been deleted since."""
+        return self.book if self.book and self.book.deleted_at is None else None
+
+    @property
     def label(self) -> str:
         return f"{self.title} by {self.author}" if self.author else self.title

@@ -9,28 +9,16 @@ from flask import url_for
 
 from ..downloads import pipeline
 from ..downloads.indexers import Release
-from ..downloads.models import (
-    DOWNLOADED,
-    KIND_BOOK,
-    WANTED,
-    Download,
-    downloaded,
-    file_removed,
-    set_wanted,
-)
-from ..models import Book, db
-from . import openlibrary
+from ..downloads.models import KIND_BOOK, WANTED, Download, downloaded
+from ..models import db
 from .files import NotABookError, add_epub
 from .models import BookRequest
 from .titles import (
     STOPWORDS,
     author_surname,
-    closest,
     main_title,
     mentions,
     mentions_title,
-    same_author,
-    same_title,
     words,
 )
 
@@ -137,53 +125,3 @@ class BookKind:
 
 
 kind = BookKind()
-
-
-def look_up(title: str, author: str) -> tuple[dict | None, list[dict]]:
-    """A book on Open Library by its title and author: the one that's clearly it, or
-    None, and everything found."""
-    found = openlibrary.search(openlibrary.by_title(main_title(title)))
-    pick = closest(found, title, author)
-    if pick is None:
-        try:
-            more = openlibrary.search(f"{title} {author}".strip())
-        except openlibrary.OpenLibraryError:
-            more = []
-        found = list({b["ol_key"]: b for b in found + more}.values())
-        pick = closest(found, title, author)
-    return pick, found
-
-
-def on_shelf(request: BookRequest) -> Book | None:
-    """The book a request became, unless it has been deleted since."""
-    return request.book if request.book is not None and request.book.deleted_at is None else None
-
-
-def mark_known(found: list[dict]) -> list[dict]:
-    """Adds to each book found on Open Library its status (have, one of a request's,
-    or None), request_id, and the library's own copy as `book`."""
-    requests = {r.ol_key: r for r in BookRequest.query.filter(BookRequest.ol_key.in_([row["ol_key"] for row in found]))}
-    shelf = Book.query.filter(Book.deleted_at.is_(None)).order_by(Book.id).all()
-    for row in found:
-        request = requests.get(row["ol_key"])
-        same = [b for b in shelf if same_title(b.title, row["title"]) and same_author(b.author, row.get("author"))]
-        book = (on_shelf(request) if request else None) or (same[0] if same else None)
-        status = request.status if request and request.status != DOWNLOADED else None
-        row.update(status="have" if book else status, request_id=request.id if request else None, book=book)
-    return found
-
-
-def request_book(found: dict, user_id: int | None, *, another: bool = False) -> tuple[BookRequest, bool]:
-    """Ask for a book found on Open Library. Returns (request, new). One that already
-    came is only asked for again if it has been deleted, or for `another` copy."""
-    existing = BookRequest.query.filter_by(ol_key=found.get("ol_key")).first() if found.get("ol_key") else None
-    if existing is not None:
-        if existing.status == DOWNLOADED and (another or on_shelf(existing) is None):
-            file_removed(existing)
-        if set_wanted(existing, WANTED):
-            db.session.commit()
-        return existing, False
-    request = BookRequest(ol_key=found.get("ol_key"), title=(found.get("title") or "").strip()[:300], author=(found.get("author") or "").strip()[:200] or None, year=found.get("year"), cover_url=found.get("cover_url"), requested_by=user_id)
-    db.session.add(request)
-    db.session.commit()
-    return request, True

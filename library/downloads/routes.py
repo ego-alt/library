@@ -22,8 +22,9 @@ from flask import (
 from flask_login import current_user, login_required
 
 from .. import settings
-from ..books import getting as books
+from ..books import getting as book_downloads
 from ..books import openlibrary
+from ..books import requests as book_requests
 from ..books.models import BookRequest
 from ..comics import downloads as comic_downloads
 from ..comics import files as comic_files
@@ -44,7 +45,7 @@ from .models import (
 
 downloads_blueprint = Blueprint("downloads", __name__)
 
-SUGGESTED = 8  # near misses named when no book is clearly the one asked for
+NEAR_MISSES_NAMED = 8
 
 
 def waiting_count() -> int:
@@ -120,7 +121,7 @@ def downloads_page():
         every = 6
     return render_template(
         "downloads.html",
-        wanted_books=books.kind.wanted(),
+        wanted_books=book_downloads.kind.wanted(),
         wanted_comics=list(groups.values()),
         can_search=bool(settings.get("indexers")),
         search_every=every,
@@ -142,10 +143,16 @@ def get_search_books():
         found = openlibrary.search(query)
     except openlibrary.OpenLibraryError as e:
         return jsonify({"results": [], "error": str(e)})
-    for row in books.mark_known(found):
-        book = row.pop("book")
-        row["href"] = url_for("read_routes.read_book", filename=book.filename) if book else None
-    return jsonify({"results": found, "error": None})
+    results = [
+        {
+            **book,
+            "status": standing.status,
+            "request_id": standing.request.id if standing.request else None,
+            "href": url_for("read_routes.read_book", filename=standing.copy.filename) if standing.copy else None,
+        }
+        for book, standing in zip(found, book_requests.standings(found), strict=True)
+    ]
+    return jsonify({"results": results, "error": None})
 
 
 @downloads_blueprint.get("/api/get/search/comics")
@@ -176,11 +183,19 @@ def get_book():
     data = request.get_json(silent=True) or {}
     if not (data.get("title") or "").strip():
         return jsonify({"error": "Which book?"}), 400
-    book_request, created = books.request_book(data, current_user.id)
+    book_request, created = book_requests.request_book(data, current_user.id)
     if book_request.status == WANTED:
         # A few seconds' grace, so Undo on the toast really undoes.
         jobs.request_run("search", delay=10)
     return jsonify({"id": book_request.id, "status": book_request.status, "created": created}), 201 if created else 200
+
+
+def _no_clear_match(found: list[dict]) -> str:
+    """Says nothing was asked for, naming the nearest books to choose from."""
+    if not found:
+        return "Open Library has nothing by that name, so nothing was asked for."
+    near = "; ".join(f"{b['title']} by {b['author'] or 'someone unnamed'}" for b in found[:NEAR_MISSES_NAMED])
+    return f"No clear match, so nothing was asked for. Open Library has: {near}. Try again with one of these."
 
 
 @downloads_blueprint.post("/api/get/books/by-title")
@@ -190,23 +205,25 @@ def get_book_by_title():
     then left to the worker to search for. Asks for nothing when no book there is
     clearly the one, or when it's in the library already (unless even_if_owned)."""
     data = request.get_json(silent=True) or {}
-    title, author = ((data.get(key) or "").strip() for key in ("title", "author"))
+    title = (data.get("title") or "").strip()
+    author = (data.get("author") or "").strip()
+    even_if_owned = bool(data.get("even_if_owned"))
     if not title:
         return jsonify({"error": "Which book?"}), 400
     try:
-        pick, found = books.look_up(title, author)
+        pick, found = book_requests.look_up(title, author)
     except openlibrary.OpenLibraryError as e:
         return jsonify({"error": str(e)}), 502
     if pick is None:
-        near = "; ".join(f"{b['title']} by {b['author'] or 'someone unnamed'}" for b in found[:SUGGESTED])
-        hint = f"Open Library has: {near}. Try again with one of these." if near else "Open Library has nothing by that name."
-        return jsonify({"error": f"No clear match, so nothing was asked for. {hint}"}), 404
-    books.mark_known([pick])
-    book, another = pick["book"], bool(data.get("even_if_owned"))
+        return jsonify({"error": _no_clear_match(found)}), 404
+
     answer = {"title": pick["title"], "author": pick["author"]}
-    if book and not another:
-        return jsonify({**answer, "status": "have", "owned": {"title": book.title, "author": book.author, "filename": book.filename}})
-    book_request, _ = books.request_book(pick, current_user.id, another=another)
+    [standing] = book_requests.standings([pick])
+    if standing.copy and not even_if_owned:
+        owned = {"title": standing.copy.title, "author": standing.copy.author, "filename": standing.copy.filename}
+        return jsonify({**answer, "status": standing.status, "owned": owned})
+
+    book_request, _ = book_requests.request_book(pick, current_user.id, another=even_if_owned)
     if book_request.status == WANTED:
         jobs.request_run("search")
     return jsonify({**answer, "status": book_request.status, "can_search": bool(settings.get("indexers"))})
