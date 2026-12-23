@@ -32,7 +32,7 @@ from ..comics import files as comic_files
 from ..comics import providers
 from ..comics.models import ComicIssue, ComicSeries
 from ..extensions import cache
-from ..models import _utcnow, db
+from ..models import db
 from . import clients, indexers, jobs, pipeline
 from .models import (
     DL_ACTIVE,
@@ -235,7 +235,7 @@ def get_book_by_title():
 def delete_book_request(request_id):
     book_request = _wanted_item(KIND_BOOK, request_id)
     if any(d.status == DL_IMPORTING for d in book_request.downloads):
-        return jsonify({"error": "It's being added to the library. Too late to cancel."}), 409
+        return jsonify({"error": str(pipeline.ImportingError())}), 409
     for download in book_request.downloads:
         if download.status in DL_ACTIVE:
             pipeline.cancel(download)
@@ -254,22 +254,15 @@ def search_wanted_item(kind, item_id):
     item = _wanted_item(kind, item_id)
     if not settings.get("indexers"):
         return jsonify({"error": "Add an indexer in Settings first."}), 400
-    status = item.status
-    releases, errors = pipeline.find_releases(kind, item)
-    item.searched_at = _utcnow()
-    db.session.commit()
-    if download := pipeline.grabbed_meanwhile(item, status):
-        return jsonify({"download": download_json(download), "status": item.status})
-    best = next((r for r in releases if r.score >= 0), None)
-    if best is None:
-        if errors:
-            return jsonify({"error": " ".join(errors)}), 502
-        return jsonify({"found": False, "message": "Nothing yet. It'll be looked for again.", "releases": len(releases)})
     try:
-        download = pipeline.grab(kind, item, best)
+        result = pipeline.search_and_grab(kind, item)
     except clients.ClientError as e:
         return jsonify({"error": str(e)}), 502
-    return jsonify({"download": download_json(download), "status": item.status})
+    if result.download:
+        return jsonify({"download": download_json(result.download), "status": item.status})
+    if result.errors:
+        return jsonify({"error": " ".join(result.errors)}), 502
+    return jsonify({"found": False, "message": "Nothing yet. It'll be looked for again.", "releases": result.releases})
 
 
 @downloads_blueprint.get("/api/wanted/<kind>/<int:item_id>/releases")
@@ -345,8 +338,8 @@ def cancel_download(download_id):
     download = db.session.get(Download, download_id) or abort(404)
     try:
         pipeline.cancel(download)
-    except pipeline.ImportingError:
-        return jsonify({"error": "It's being added to the library. Too late to cancel."}), 409
+    except pipeline.ImportingError as e:
+        return jsonify({"error": str(e)}), 409
     return jsonify(download_json(download))
 
 
@@ -359,8 +352,8 @@ def retry_download(download_id):
         return jsonify({"error": "That isn't wanted any more."}), 404
     try:
         grabbed = pipeline.retry(download)
-    except pipeline.ImportingError:
-        return jsonify({"error": "It's being added to the library. Too late to cancel."}), 409
+    except pipeline.ImportingError as e:
+        return jsonify({"error": str(e)}), 409
     if grabbed is None:
         return jsonify({"found": False, "message": "Nothing else yet. It'll be looked for again."})
     return jsonify(download_json(grabbed))

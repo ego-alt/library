@@ -19,6 +19,7 @@ and `fk`, the Download column that points at its items.
 import logging
 import os
 import shutil
+from dataclasses import dataclass
 
 from .. import settings
 from ..models import _utcnow, db
@@ -119,7 +120,18 @@ def grab(kind: str, item, release: indexers.Release) -> Download:
     return download
 
 
-def grabbed_meanwhile(item, status: str) -> Download | None:
+@dataclass(frozen=True)
+class SearchResult:
+    """What looking for an item came to: a download, started by this search or
+    meanwhile by another, or none of the releases found."""
+
+    releases: int
+    errors: list[str]
+    download: Download | None = None
+    ours: bool = False
+
+
+def _grabbed_meanwhile(item, status: str) -> Download | None:
     """The download another search started for the item while this one was
     asking the indexers. `status` is the item's from before."""
     db.session.refresh(item)
@@ -128,26 +140,32 @@ def grabbed_meanwhile(item, status: str) -> Download | None:
     return next((d for d in sorted(item.downloads, key=lambda d: d.id, reverse=True) if d.status in DL_ACTIVE), None)
 
 
-def search_item(kind: str, item, cache: dict | None = None, *, raise_client_errors: bool = False) -> Download | None:
-    """Grab the best release for a wanted item, if there is one. A download
-    client that can't take it is logged (the failed grab stays in the
-    history), or raised with raise_client_errors."""
+def search_and_grab(kind: str, item, cache: dict | None = None) -> SearchResult:
+    """Look for an item and grab the best release that fits. ClientError when the
+    download client won't take it (the failed grab stays in the history)."""
     status = item.status
-    releases, _errors = find_releases(kind, item, cache)
+    releases, errors = find_releases(kind, item, cache)
     item.searched_at = _utcnow()
     db.session.commit()
-    if grabbed_meanwhile(item, status):
-        return None
+    if download := _grabbed_meanwhile(item, status):
+        return SearchResult(len(releases), errors, download)
     best = next((r for r in releases if r.score >= 0), None)
     if best is None:
-        return None
+        return SearchResult(len(releases), errors)
+    return SearchResult(len(releases), errors, grab(kind, item, best), ours=True)
+
+
+def search_item(kind: str, item, cache: dict | None = None, *, raise_client_errors: bool = False) -> Download | None:
+    """The download this search started, if any. A download client that can't take
+    it is logged, or raised with raise_client_errors."""
     try:
-        return grab(kind, item, best)
+        result = search_and_grab(kind, item, cache)
     except clients.ClientError as e:
         if raise_client_errors:
             raise
-        logger.warning("Couldn't grab %s: %s", best.title, e)
+        logger.warning("Couldn't grab %s: %s", handler(kind).label(item), e)
         return None
+    return result.download if result.ours else None
 
 
 def search_wanted(limit: int = 50) -> int:
@@ -164,6 +182,11 @@ def search_wanted(limit: int = 50) -> int:
             if search_item(kind_handler.name, item, cache):
                 grabbed += 1
     return grabbed
+
+
+def _finished(download: Download) -> None:
+    download.status = DL_DONE
+    download.progress = 1.0
 
 
 def fail(download: Download, error: str, status: str = DL_FAILED) -> None:
@@ -205,8 +228,7 @@ def finish(download: Download, path: str | None) -> None:
         return
     if not keep and os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)
-    download.status = DL_DONE
-    download.progress = 1.0
+    _finished(download)
     db.session.commit()
 
 
@@ -223,8 +245,7 @@ def check_downloads() -> int:
         # importing was cut off by a restart. If its file made it in, it's
         # done; otherwise it's imported again (which replaces what's there).
         if download.status == DL_IMPORTING and download.item is not None and download.item.status == DOWNLOADED:
-            download.status = DL_DONE
-            download.progress = 1.0
+            _finished(download)
             db.session.commit()
             continue
         try:
@@ -253,13 +274,15 @@ def mark_imported(kind: str, item_ids: list[int]) -> None:
         return
     column = getattr(Download, handler(kind).fk)
     for download in Download.query.filter(column.in_(item_ids), Download.status.in_(DL_ACTIVE)):
-        download.status = DL_DONE
-        download.progress = 1.0
+        _finished(download)
     db.session.commit()
 
 
 class ImportingError(Exception):
-    """It's being added to the library: too late to cancel."""
+    """Too late to cancel a download."""
+
+    def __init__(self):
+        super().__init__("It's being added to the library. Too late to cancel.")
 
 
 def cancel(download: Download) -> None:
