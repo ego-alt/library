@@ -83,7 +83,13 @@ def same_author(a: str | None, b: str | None) -> bool:
 
 def closest(books: list[dict], title: str, author: str | None) -> dict | None:
     """The one of `books` ({title, author}) that is the book asked for, preferring one
-    whose author is known, then the nearest in subtitle and edition."""
+    whose author is known, and comes first (not after a translator), then the nearest
+    in subtitle and edition."""
     fits = [b for b in books if same_title(b["title"], title) and same_author(b.get("author"), author)]
-    asked = set(words(title))
-    return min(fits, key=lambda b: (not b.get("author"), len(asked ^ set(words(b["title"])))), default=None)
+    asked, surname = set(words(title)), author_surname(author)
+
+    def distance(b: dict) -> tuple:
+        theirs = author_surname(b.get("author"))
+        return theirs is None, surname is not None and theirs != surname, len(asked ^ set(words(b["title"])))
+
+    return min(fits, key=distance, default=None)

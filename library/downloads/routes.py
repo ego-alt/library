@@ -44,6 +44,8 @@ from .models import (
 
 downloads_blueprint = Blueprint("downloads", __name__)
 
+SUGGESTED = 8  # near misses named when no book is clearly the one asked for
+
 
 def waiting_count() -> int:
     """Downloads in progress (the number on the Downloads link)."""
@@ -179,6 +181,35 @@ def get_book():
         # A few seconds' grace, so Undo on the toast really undoes.
         jobs.request_run("search", delay=10)
     return jsonify({"id": book_request.id, "status": book_request.status, "created": created}), 201 if created else 200
+
+
+@downloads_blueprint.post("/api/get/books/by-title")
+@json_admin_required
+def get_book_by_title():
+    """Ask for a book by {title, author}, for the MCP server: found on Open Library,
+    then left to the worker to search for. Asks for nothing when no book there is
+    clearly the one, or when it's in the library already (unless even_if_owned)."""
+    data = request.get_json(silent=True) or {}
+    title, author = ((data.get(key) or "").strip() for key in ("title", "author"))
+    if not title:
+        return jsonify({"error": "Which book?"}), 400
+    try:
+        pick, found = books.look_up(title, author)
+    except openlibrary.OpenLibraryError as e:
+        return jsonify({"error": str(e)}), 502
+    if pick is None:
+        near = "; ".join(f"{b['title']} by {b['author'] or 'someone unnamed'}" for b in found[:SUGGESTED])
+        hint = f"Open Library has: {near}. Try again with one of these." if near else "Open Library has nothing by that name."
+        return jsonify({"error": f"No clear match, so nothing was asked for. {hint}"}), 404
+    books.mark_known([pick])
+    book, another = pick["book"], bool(data.get("even_if_owned"))
+    answer = {"title": pick["title"], "author": pick["author"]}
+    if book and not another:
+        return jsonify({**answer, "status": "have", "owned": {"title": book.title, "author": book.author, "filename": book.filename}})
+    book_request, _ = books.request_book(pick, current_user.id, another=another)
+    if book_request.status == WANTED:
+        jobs.request_run("search")
+    return jsonify({**answer, "status": book_request.status, "can_search": bool(settings.get("indexers"))})
 
 
 @downloads_blueprint.delete("/api/book-requests/<int:request_id>")

@@ -5,6 +5,7 @@ import pytest
 
 from library.books import openlibrary
 from library.books.models import BookRequest
+from library.downloads import jobs
 from library.downloads.models import DOWNLOADED, WANTED, downloaded
 from library.models import Book, _utcnow, db
 
@@ -14,9 +15,10 @@ def ol(monkeypatch):
     """Open Library answers with whatever rows the test put on .results."""
 
     def search(query):
+        search.asked.append(query)
         return search.rows
 
-    search.rows = []
+    search.rows, search.asked = [], []
     monkeypatch.setattr(openlibrary, "search", search)
     return search
 
@@ -84,3 +86,49 @@ def test_a_deleted_book_can_be_asked_for_again(admin_client, ol, comic_dir):
     db.session.commit()
     assert _search(admin_client, ol, [_row("Dune")])[0]["status"] is None
     assert admin_client.post("/api/get/books", json=_row("Dune")).get_json()["status"] == WANTED
+
+
+def _ask(client, title, author="", **more):
+    r = client.post("/api/get/books/by-title", json={"title": title, "author": author, **more})
+    return r.status_code, r.get_json()
+
+
+def test_ask_by_title_leaves_the_search_to_the_worker(admin_client, ol, comic_dir):
+    ol.rows = [_row("Dune Messiah", key="/works/OL2W"), _row("Dune")]
+    code, answer = _ask(admin_client, "dune", "Herbert, Frank")
+    assert code == 200 and answer == {"title": "Dune", "author": "Frank Herbert", "status": WANTED, "can_search": False}
+    assert BookRequest.query.one().ol_key == "/works/OL1W" and jobs.status()["pending"] == ["search"]
+    _ask(admin_client, "Dune")
+    assert BookRequest.query.count() == 1
+
+
+def test_ask_by_title_asks_for_nothing_without_a_clear_match(admin_client, ol, comic_dir):
+    ol.rows = [_row("Dune Messiah", key="/works/OL2W"), _row("Dune")]
+    code, answer = _ask(admin_client, "Dune", "Susanna Clarke")
+    assert code == 404 and "Dune Messiah by Frank Herbert; Dune by Frank Herbert" in answer["error"]
+    ol.rows = []
+    assert "nothing by that name" in _ask(admin_client, "Dune")[1]["error"]
+    assert _ask(admin_client, " ")[0] == 400
+    assert BookRequest.query.count() == 0
+
+
+def test_ask_by_title_names_the_copy_you_have(admin_client, ol, comic_dir):
+    _shelf("Hunger Games: Mockingjay", "Suzanne Collins", "mockingjay.epub")
+    ol.rows = [_row("The Hunger Games", "Suzanne Collins")]
+    code, answer = _ask(admin_client, "The Hunger Games")
+    assert code == 200 and answer["status"] == "have" and answer["owned"]["filename"] == "mockingjay.epub"
+    assert BookRequest.query.count() == 0
+    assert _ask(admin_client, "The Hunger Games", even_if_owned=True)[1]["status"] == WANTED
+
+
+def test_only_admins_ask_by_title(standard_client):
+    assert _ask(standard_client, "Dune")[0] == 403
+
+
+def test_ask_by_title_looks_by_title_first_then_more_widely(admin_client, ol, comic_dir):
+    ol.rows = [_row("Dune")]
+    _ask(admin_client, "Dune: the first novel", "Frank Herbert")
+    assert ol.asked == ['title:"Dune"']
+    ol.asked.clear()
+    _ask(admin_client, "Piranesi", "Susanna Clarke")
+    assert ol.asked == ['title:"Piranesi"', "Piranesi Susanna Clarke"]

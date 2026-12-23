@@ -18,11 +18,13 @@ from ..downloads.models import (
     set_wanted,
 )
 from ..models import Book, db
+from . import openlibrary
 from .files import NotABookError, add_epub
 from .models import BookRequest
 from .titles import (
     STOPWORDS,
     author_surname,
+    closest,
     main_title,
     mentions,
     mentions_title,
@@ -142,6 +144,21 @@ class BookKind:
 
 
 kind = BookKind()
+
+
+def look_up(title: str, author: str) -> tuple[dict | None, list[dict]]:
+    """A book on Open Library by its title and author: the one that's clearly it, or
+    None, and everything found."""
+    found = openlibrary.search(openlibrary.by_title(main_title(title)))
+    pick = closest(found, title, author)
+    if pick is None:
+        try:
+            more = openlibrary.search(f"{title} {author}".strip())
+        except openlibrary.OpenLibraryError:
+            more = []
+        found = list({b["ol_key"]: b for b in found + more}.values())
+        pick = closest(found, title, author)
+    return pick, found
 
 
 def on_shelf(request: BookRequest) -> Book | None:

@@ -84,3 +84,6 @@ def test_closest_is_the_book_asked_for_or_nothing():
     assert closest([messiah, book("Dune Encyclopedia")], "Dune", "Frank Herbert") is None
     assert closest([dune], "Dune", "Susanna Clarke") is None
     assert closest([dune], "Dune: the first novel", "") is dune
+    translated = book("Solitude", "Gregory Rabassa, Gabriel García Márquez")
+    original = book("Solitude (Vintage)", "Gabriel García Márquez")
+    assert closest([translated, original], "Solitude", "Garcia Marquez") is original
