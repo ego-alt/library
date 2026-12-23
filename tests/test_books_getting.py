@@ -9,12 +9,13 @@ from library.downloads import clients, indexers, pipeline
 from library.downloads.models import (
     DL_DONE,
     DL_DOWNLOADING,
+    DL_FAILED,
     DOWNLOADED,
     SNATCHED,
     WANTED,
     Download,
 )
-from library.models import Book
+from library.models import Book, db
 from tests._epub_builder import build_epub3
 
 FEED = """<?xml version="1.0" encoding="UTF-8"?>
@@ -135,6 +136,14 @@ def test_get_api_requests_a_book_once(admin_client, comic_dir):
     request_id = first.get_json()["id"]
     assert admin_client.delete(f"/api/wanted/book/{request_id}").status_code == 200
     assert BookRequest.query.count() == 0
+
+
+def test_a_book_asked_for_after_a_drop_inherits_no_downloads(app, admin_client, wanted):
+    db.session.add(Download(kind="book", book_request_id=wanted.id, title="A bad copy", status=DL_FAILED))
+    db.session.commit()
+    assert admin_client.delete(f"/api/wanted/book/{wanted.id}").status_code == 200
+    again, _ = request_book({"ol_key": "/works/OL1W", "title": "Piranesi", "author": "Susanna Clarke"}, None)
+    assert again.downloads == [] and Download.query.count() == 0
 
 
 def test_openlibrary_search_parses_docs():

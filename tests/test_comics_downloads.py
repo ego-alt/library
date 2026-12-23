@@ -186,8 +186,17 @@ def test_cancelled_is_its_own_status_and_blocks_that_release(app, admin_client, 
 def test_dropping_an_issue_cancels_its_download_and_skips_it(app, admin_client, issue, fake_client):
     pipeline.search_wanted()
     assert admin_client.delete(f"/api/wanted/comic/{issue.id}").status_code == 200
-    assert ComicDownload.query.one().status == DL_CANCELLED and issue.status == SKIPPED
+    assert ComicDownload.query.count() == 0 and issue.status == SKIPPED
     assert pipeline.search_wanted() == 0
+
+
+def test_an_issue_asked_for_again_after_a_drop_starts_afresh(app, admin_client, issue, fake_client):
+    pipeline.search_wanted()
+    first = ComicDownload.query.one().title
+    admin_client.delete(f"/api/wanted/comic/{issue.id}")
+    admin_client.post("/comics/api/issues/bulk", json={"ids": [issue.id], "status": WANTED})
+    pipeline.search_wanted()
+    assert ComicDownload.query.one().title == first
 
 
 def test_an_issue_thats_here_or_arriving_cant_be_dropped(app, admin_client, issue, fake_client):

@@ -296,12 +296,14 @@ def cancel(download: Download) -> None:
 
 
 def drop(item) -> None:
-    """Stop looking for an item, cancelling what's downloading for it."""
+    """Stop looking for an item, cancelling what's downloading for it. Its tries are
+    forgotten, so asking for it again starts afresh."""
     if any(d.status == DL_IMPORTING for d in item.downloads):
         raise ImportingError(TOO_LATE)
-    for download in item.downloads:
+    for download in list(item.downloads):
         if download.status in DL_ACTIVE:
             cancel(download)
+        db.session.delete(download)
 
 
 def retry(download: Download) -> Download | None:
