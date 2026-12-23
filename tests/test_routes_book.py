@@ -510,6 +510,10 @@ def test_load_more_pages_through_a_large_library(client, app, book_dir):
     assert len(first) == BOOKS_PER_LOAD
     assert len(second) == 6
     assert not {b["filename"] for b in first} & {b["filename"] for b in second}
+    everything = client.get("/load_more/0?limit=100")
+    assert len(everything.get_json()) == BOOKS_PER_LOAD + 6 == int(everything.headers["X-Total-Count"])
+    assert len(client.get("/load_more/0?limit=5").get_json()) == 5
+    assert len(client.get("/load_more/0?limit=-1").get_json()) == 1
 
 
 def test_update_cover_adds_a_cover_to_a_book_without(admin_client, app, book_dir):

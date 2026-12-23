@@ -43,6 +43,7 @@ index_blueprint = Blueprint("index_routes", __name__)
 
 # Books per request: three to four rows of the grid at desktop width.
 BOOKS_PER_LOAD = 24
+MAX_BOOKS_PER_LOAD = 100
 
 
 # Library views, by reading status.
@@ -249,12 +250,14 @@ def _requested_filters() -> dict:
 
 @index_blueprint.route("/load_more/<int:offset>", methods=["GET"])
 def load_more(offset):
+    """The next books on the shelves, ?limit= of them (the page's own batch without it)."""
     try:
         filters = _requested_filters()
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     view = _requested_view()
-    images = get_covers(offset, BOOKS_PER_LOAD, filters, view=view)
+    limit = min(max(request.args.get("limit", BOOKS_PER_LOAD, type=int), 1), MAX_BOOKS_PER_LOAD)
+    images = get_covers(offset, limit, filters, view=view)
     response = jsonify(images)
     # Frontend uses this to cap the number of loading skeletons it renders.
     response.headers["X-Total-Count"] = str(count_books(filters, view))
