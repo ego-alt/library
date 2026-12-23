@@ -15,6 +15,7 @@ from ..comics import archive, names
 from ..comics import downloads as comic_downloads
 from ..comics import files as comic_files
 from ..comics.models import ComicIssue, ComicSeries
+from ..comics.serialize import issue_json
 from ..comics.series import local_series
 from ..images import make_thumbnail
 from ..models import db
@@ -65,7 +66,7 @@ def _issue_for(data: dict, path: str):
     else:
         parsed = names.parse(os.path.basename(path))
         series = local_series((data.get("new_series") or "").strip() or parsed.series or "Unknown", parsed.year)
-    issue = next((i for i in series.issues if names.normalize_number(i.number) == number), None)
+    issue = series.issue_numbered(number)
     if issue is None:
         issue = ComicIssue(series=series, number=number, sort_number=names.sort_number(number), status=SKIPPED)
         db.session.add(issue)
@@ -74,14 +75,11 @@ def _issue_for(data: dict, path: str):
 
 
 def _file_issue(path: str, issue):
-    from ..comics.routes import issue_json
-
     try:
-        comic_files.import_file(path, issue)
+        comic_downloads.add_by_hand(path, issue)
     except archive.ArchiveError as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 400
-    comic_downloads.mark_imported([issue.id])
     return jsonify(issue_json(issue))
 
 

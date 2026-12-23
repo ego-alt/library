@@ -22,7 +22,7 @@ from werkzeug.utils import secure_filename
 
 from .. import settings
 from ..access import is_admin, json_admin_required, json_login_required
-from ..downloads import clients, jobs
+from ..downloads import clients, schedule
 from ..downloads.models import DOWNLOADED, SKIPPED, SNATCHED, WANTED, set_wanted
 from ..models import db
 from ..routes._helpers import versioned_response
@@ -35,6 +35,7 @@ from . import (
     providers,
 )
 from .models import MONITOR_CHOICES, ComicIssue, ComicProgress, ComicSeries
+from .serialize import issue_json, series_cover
 from .series import add_series, refresh_series, set_monitor
 
 comics_blueprint = Blueprint("comics", __name__, url_prefix="/comics", template_folder="../templates")
@@ -66,44 +67,11 @@ def _issue_or_404(issue_id: int) -> ComicIssue:
     return issue
 
 
-def _cover(issue: ComicIssue, width: int = 300) -> str | None:
-    if issue.filename:
-        return url_for("comics.issue_cover", issue_id=issue.id, w=width, v=issue.file_size or 0)
-    return issue.cover_url
-
-
-def _series_cover(series: ComicSeries) -> str | None:
-    have = next((i for i in series.issues if i.filename), None)
-    if series.cover_url:
-        return series.cover_url
-    return _cover(have) if have else None
-
-
 def _progress_by_issue(issue_ids) -> dict:
     if not current_user.is_authenticated or not issue_ids:
         return {}
     rows = ComicProgress.query.filter(ComicProgress.user_id == current_user.id, ComicProgress.issue_id.in_(list(issue_ids))).all()
     return {p.issue_id: p for p in rows}
-
-
-def issue_json(issue: ComicIssue, progress: ComicProgress | None = None) -> dict:
-    return {
-        "id": issue.id,
-        "series_id": issue.series_id,
-        "series": issue.series.display_name,
-        "number": issue.number,
-        "title": issue.title,
-        "date": issue.release_date.isoformat() if issue.release_date else None,
-        "released": issue.released,
-        "status": issue.status,
-        "cover": _cover(issue),
-        "has_file": bool(issue.filename),
-        "pages": issue.page_count,
-        "size": issue.file_size,
-        "original_filename": issue.original_filename,
-        "page": progress.page if progress else 0,
-        "finished": bool(progress and progress.finished),
-    }
 
 
 def _page(template: str, **context):
@@ -126,7 +94,7 @@ def _up_next(have: list, mine: dict):
 def _series_card(series: ComicSeries, progress: dict) -> dict:
     """A series on the wall, as books are: where the cover takes you, how far
     you are, and which of All / Unread / Reading / Finished it falls under."""
-    have = [i for i in series.issues if i.filename]
+    have = series.issues_with_files
     mine = {i.id: progress[i.id] for i in have if i.id in progress}
     finished = sum(1 for p in mine.values() if p.finished)
     last = max((p.updated_at for p in mine.values()), default=None)
@@ -146,16 +114,16 @@ def _series_card(series: ComicSeries, progress: dict) -> dict:
     else:
         href = url_for("comics.read_page", issue_id=issue.id)
         label = f"{'Continue' if started else 'Read'} {series.name} #{issue.number}"
-    return {"series": series, "cover": _series_cover(series), "href": href, "label": label, "state": state, "line": line, "last": last.isoformat() if last else ""}
+    return {"series": series, "cover": series_cover(series), "href": href, "label": label, "state": state, "line": line, "last": last.isoformat() if last else ""}
 
 
 def _series_issues(series: ComicSeries) -> tuple[list[dict], dict | None]:
     """A series' issues in reading order, with your progress, and the one to read
     next (None when there's nothing to read). Admins see the missing ones too."""
-    shown = series.issues if is_admin() else [i for i in series.issues if i.filename]
+    shown = series.issues if is_admin() else series.issues_with_files
     progress = _progress_by_issue(i.id for i in shown)
     issues = [issue_json(i, progress.get(i.id)) for i in shown]
-    have = [i for i in series.issues if i.filename]
+    have = series.issues_with_files
     if not have:
         return issues, None
     next_issue = _up_next(have, {i.id: progress[i.id] for i in have if i.id in progress})[0]
@@ -166,7 +134,7 @@ def _shelf() -> list[dict]:
     """The wall: every series you can read, what you're partway through first."""
     admin = is_admin()
     progress = {p.issue_id: p for p in ComicProgress.query.filter_by(user_id=current_user.id)}
-    cards = [_series_card(s, progress) for s in ComicSeries.query.order_by(ComicSeries.name) if admin or any(i.filename for i in s.issues)]
+    cards = [_series_card(s, progress) for s in ComicSeries.query.order_by(ComicSeries.name) if admin or s.issues_with_files]
     reading = sorted((c for c in cards if c["line"].startswith("#")), key=lambda c: c["last"], reverse=True)
     return reading + [c for c in cards if c not in reading]
 
@@ -193,8 +161,7 @@ def index():
 def series_page(series_id):
     series = _series_or_404(series_id)
     issues, up_next = _series_issues(series)
-    pending = series.refreshed_at is None and series.provider in ("comicvine", "metron")
-    return _page("series.html", series=series, cover=_series_cover(series), issues=issues, up_next=up_next, pending=pending, downloads_ready=_downloads_ready())
+    return _page("series.html", series=series, cover=series_cover(series), issues=issues, up_next=up_next, pending=series.pending, downloads_ready=_downloads_ready())
 
 
 def _downloads_ready() -> bool:
@@ -214,7 +181,7 @@ def read_page(issue_id):
         issue.page_count = archive.page_count(files.abs_path(issue))
         db.session.commit()
     progress = _progress_by_issue([issue.id]).get(issue.id)
-    siblings = [i for i in issue.series.issues if i.filename]
+    siblings = issue.series.issues_with_files
     index = next((n for n, i in enumerate(siblings) if i.id == issue.id), 0)
     prev_issue = siblings[index - 1] if index > 0 else None
     next_issue = siblings[index + 1] if index + 1 < len(siblings) else None
@@ -286,7 +253,7 @@ def create_series():
     except providers.ProviderError as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 502
-    jobs.request_run("refresh")
+    schedule.request_run("refresh")
     return jsonify({"id": series.id, "url": url_for("comics.series_page", series_id=series.id)}), 201
 
 
@@ -297,7 +264,7 @@ def shelf_json():
     for you (unread, reading, finished) and what's next."""
     return jsonify([{
         "id": c["series"].id, "name": c["series"].display_name, "publisher": c["series"].publisher,
-        "issues": sum(1 for i in c["series"].issues if i.filename), "state": c["state"], "line": c["line"],
+        "issues": len(c["series"].issues_with_files), "state": c["state"], "line": c["line"],
         "next": c["label"], "last_read": c["last"] or None,
     } for c in _shelf()])
 
@@ -317,7 +284,7 @@ def series_issues_json(series_id):
 def series_state(series_id):
     """Whether a just-followed series has its issues yet."""
     series = _series_or_404(series_id)
-    return jsonify({"pending": series.refreshed_at is None and series.provider in ("comicvine", "metron"), "issues": len(series.issues)})
+    return jsonify({"pending": series.pending, "issues": len(series.issues)})
 
 
 @comics_blueprint.patch("/api/series/<int:series_id>")
@@ -331,7 +298,7 @@ def update_series(series_id):
             return jsonify({"error": MONITOR_ERROR}), 400
         wanted = set_monitor(series, data["monitor"])
         if data["monitor"] != "none":
-            jobs.request_run("search")
+            schedule.request_run("search")
     return jsonify({"monitor": series.monitor, "wanted": wanted})
 
 
@@ -396,7 +363,7 @@ def bulk_update_issues():
         changed += set_wanted(issue, status)
     db.session.commit()
     if status == WANTED and changed:
-        jobs.request_run("search")
+        schedule.request_run("search")
     return jsonify({"changed": changed})
 
 
@@ -421,11 +388,10 @@ def upload_issue_file(issue_id):
     path = os.path.join(folder, secure_filename(upload.filename) or "upload.cbz")
     upload.save(path)
     try:
-        files.import_file(path, issue)
+        downloads.add_by_hand(path, issue)
     except archive.ArchiveError as e:
         os.remove(path)
         return jsonify({"error": str(e)}), 400
-    downloads.mark_imported([issue.id])
     return jsonify(issue_json(issue))
 
 

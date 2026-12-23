@@ -222,7 +222,7 @@ def comicinfo_xml(issue, series, page_count: int, original_filename: str | None 
     notes = []
     if original_filename:
         notes.append(f"Original filename: {original_filename}")
-    if series.provider in ("comicvine", "metron"):
+    if series.followed:
         notes.append(f"Tagged by Shelves from {'ComicVine' if series.provider == 'comicvine' else 'Metron'} (series {series.provider_id}, issue {issue.provider_id}).")
     _add(root, "Notes", " ".join(notes) or None)
     when = issue.cover_date or issue.store_date
@@ -244,7 +244,7 @@ def comicinfo_xml(issue, series, page_count: int, original_filename: str | None 
 
 def metroninfo_xml(issue, series, page_count: int, original_filename: str | None = None) -> str | None:
     """MetronInfo.xml (schema v1.0), for issues that came from a provider."""
-    if series.provider not in ("comicvine", "metron") or not issue.provider_id:
+    if not series.followed or not issue.provider_id:
         return None
     root = ET.Element("MetronInfo", {"xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance", "xsi:noNamespaceSchemaLocation": "https://raw.githubusercontent.com/Metron-Project/metroninfo/master/schema/v1.0/MetronInfo.xsd"})
     ids = ET.SubElement(root, "ID")

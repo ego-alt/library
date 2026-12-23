@@ -9,11 +9,13 @@ library as a tagged CBZ at <Publisher>/<Series (Year)>/<Series> #<001>
 
 import logging
 import os
+from contextlib import suppress
 from dataclasses import dataclass
 
 from flask import current_app
 
 from .. import settings
+from ..downloads import schedule
 from ..downloads.models import downloaded, file_removed
 from ..models import db
 from . import archive, names
@@ -91,7 +93,7 @@ def match_file(path: str) -> Match:
     series = _best_series(parsed.series, parsed.year, parsed.volume)
     if series is None:
         return Match(None, None, parsed, f"No followed series looks like “{parsed.series}”.")
-    issue = next((i for i in series.issues if names.normalize_number(i.number) == parsed.number), None)
+    issue = series.issue_numbered(parsed.number)
     if issue is None:
         return Match(None, series, parsed, f"{series.display_name} has no issue #{parsed.number}.")
     return Match(issue, series, parsed)
@@ -124,12 +126,8 @@ def import_file(src: str, issue: ComicIssue, *, remove_source: bool = True) -> C
         except OSError as e:
             logger.warning("Imported %s but couldn't remove it: %s", src, e)
     # Its pages become WebP in the background, so adding it doesn't wait.
-    from ..downloads import jobs
-
-    try:
-        jobs.request_run("convert")
-    except OSError:
-        pass
+    with suppress(OSError):
+        schedule.request_run("convert")
     return issue
 
 

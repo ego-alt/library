@@ -3,29 +3,31 @@ new files, refreshes comic series and searches for wanted books and issues.
 
 Gunicorn runs several processes; each starts the thread on its first request,
 and a file lock lets only one of them work (another takes over if it dies).
-Pages ask for a job to run soon by touching a request file the worker looks
-for every few seconds, so a click on "Search all" doesn't wait for a request
-to finish.
+What it's asked to run, and what it last did, are in schedule.py.
 """
 
 import fcntl
-import json
 import logging
 import os
 import threading
 import time
 from datetime import datetime, timezone
 
-from flask import current_app
-
 from .. import settings
 from ..comics import downloads as comic_downloads
 from ..comics import files as comic_files
 from ..comics.series import due_for_refresh, refresh_series
-from ..config import DATA_DIR
 from ..models import db
-from ..utils import replacing
 from . import pipeline
+from .schedule import (
+    JOBS,
+    clear_request,
+    request_run,
+    requested_at,
+    save_state,
+    state_dir,
+    status,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,68 +38,9 @@ EVERY = {
     "refresh": 30 * 60,
     # "search" comes from settings (search_interval_hours).
 }
-JOBS = ("downloads", "convert", "refresh", "search")
 
 _started = False
 _start_lock = threading.Lock()
-
-
-def _state_dir() -> str:
-    return current_app.config.get("WORKER_STATE_DIR") or DATA_DIR
-
-
-def _state_path() -> str:
-    return os.path.join(_state_dir(), "downloads-worker.json")
-
-
-def _request_path(job: str) -> str:
-    return os.path.join(_state_dir(), f"downloads-run-{job}")
-
-
-def request_run(job: str, delay: float = 0) -> None:
-    """Ask the worker to run a job at its next look (within TICK seconds), or
-    no sooner than `delay` seconds from now (time to take a request back).
-    An earlier request wins over a later one."""
-    if job not in JOBS:
-        raise ValueError(job)
-    os.makedirs(_state_dir(), exist_ok=True)
-    when = time.time() + delay
-    current = _requested_at(job)
-    if current is not None and current <= when:
-        return
-    with open(_request_path(job), "w") as f:
-        f.write(str(when))
-
-
-def _requested_at(job: str) -> float | None:
-    """When a requested run is due, or None if there's no request."""
-    try:
-        with open(_request_path(job)) as f:
-            text = f.read().strip()
-    except OSError:
-        return None
-    try:
-        return float(text) if text else 0.0
-    except ValueError:
-        return 0.0
-
-
-def status() -> dict:
-    """What the worker last did: {job: {"at", "ok", "message"}, "alive": bool}."""
-    try:
-        with open(_state_path()) as f:
-            state = json.load(f)
-    except (OSError, ValueError):
-        state = {}
-    beat = state.get("heartbeat")
-    state["alive"] = bool(beat) and time.time() - beat < 5 * 60
-    state["pending"] = [job for job in JOBS if _requested_at(job) is not None]
-    return state
-
-
-def _save_state(state: dict) -> None:
-    with replacing(_state_path()) as partial, open(partial, "w") as f:
-        json.dump(state, f)
 
 
 def run_job(job: str) -> str:
@@ -160,8 +103,8 @@ def _lower_priority() -> None:
 
 def _loop(app) -> None:
     with app.app_context():
-        os.makedirs(_state_dir(), exist_ok=True)
-        lock_file = open(os.path.join(_state_dir(), "downloads-worker.lock"), "w")
+        os.makedirs(state_dir(), exist_ok=True)
+        lock_file = open(os.path.join(state_dir(), "downloads-worker.lock"), "w")
     while True:
         try:
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -184,15 +127,12 @@ def _loop(app) -> None:
             for job in JOBS:
                 interval = EVERY.get(job, search_every)
                 last = state.get(job, {}).get("ts", 0)
-                due_at = _requested_at(job)
+                due_at = requested_at(job)
                 requested = due_at is not None and due_at <= now
                 if not requested and now - last < interval:
                     continue
                 if requested:
-                    try:
-                        os.remove(_request_path(job))
-                    except OSError:
-                        pass
+                    clear_request(job)
                 try:
                     message, ok = run_job(job), True
                 except Exception as e:
@@ -206,7 +146,7 @@ def _loop(app) -> None:
                     state["clients"] = dict(pipeline.client_problems)
             state["heartbeat"] = time.time()
             try:
-                _save_state(state)
+                save_state(state)
             except OSError:
                 pass
         time.sleep(TICK)

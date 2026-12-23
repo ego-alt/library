@@ -278,16 +278,16 @@ def mark_imported(kind: str, item_ids: list[int]) -> None:
     db.session.commit()
 
 
-class ImportingError(Exception):
-    """Too late to cancel a download."""
+TOO_LATE = "It's being added to the library. Too late to cancel."
 
-    def __init__(self):
-        super().__init__("It's being added to the library. Too late to cancel.")
+
+class ImportingError(Exception):
+    """A download can't be cancelled: it's already being imported."""
 
 
 def cancel(download: Download) -> None:
     if download.status == DL_IMPORTING:
-        raise ImportingError
+        raise ImportingError(TOO_LATE)
     try:
         clients.client_for(download.protocol, download.client).remove(download.client_ref)
     except clients.ClientError:

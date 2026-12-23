@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from ..downloads.models import SKIPPED, WANTED, set_wanted
 from ..models import _utcnow, db
 from . import names
-from .models import MONITOR_ALL, MONITOR_FUTURE, ComicIssue, ComicSeries
+from .models import MONITOR_ALL, MONITOR_FUTURE, PROVIDERS, ComicIssue, ComicSeries
 from .providers import get_provider
 
 # Series are re-read from their provider this often (ongoing ones) or a tenth
@@ -95,7 +95,7 @@ def add_series(provider_name: str, provider_id: str, monitor: str = MONITOR_FUTU
 
 def refresh_series(series: ComicSeries) -> int:
     """Re-read a series from its provider. Returns how many issues are new."""
-    if series.provider not in ("comicvine", "metron"):
+    if not series.followed:
         return 0
     provider = get_provider(series.provider)
     first_sync = series.refreshed_at is None
@@ -108,7 +108,7 @@ def refresh_series(series: ComicSeries) -> int:
 def due_for_refresh(now: datetime | None = None) -> list[ComicSeries]:
     now = now or _utcnow()
     due = []
-    for series in ComicSeries.query.filter(ComicSeries.provider.in_(("comicvine", "metron"))).all():
+    for series in ComicSeries.query.filter(ComicSeries.provider.in_(PROVIDERS)).all():
         if series.refreshed_at is None:
             due.append(series)
             continue

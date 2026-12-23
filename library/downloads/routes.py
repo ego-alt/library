@@ -31,9 +31,10 @@ from ..comics import downloads as comic_downloads
 from ..comics import files as comic_files
 from ..comics import providers
 from ..comics.models import ComicIssue, ComicSeries
+from ..comics.serialize import issue_json
 from ..extensions import cache
 from ..models import db
-from . import clients, indexers, jobs, pipeline
+from . import clients, indexers, pipeline, schedule
 from .models import (
     DL_ACTIVE,
     DL_FAILED,
@@ -110,8 +111,6 @@ def settings_page():
 def downloads_page():
     if not is_admin():
         return redirect(url_for("index_routes.index"))
-    from ..comics.routes import issue_json
-
     # Wanted: books, a line each; comics, a group per series; newest first.
     groups: dict[int, dict] = {}
     for issue in comic_downloads.wanted_issues():
@@ -187,7 +186,7 @@ def get_book():
     book_request, created = book_requests.request_book(data, current_user.id)
     if book_request.status == WANTED:
         # A few seconds' grace, so Undo on the toast really undoes.
-        jobs.request_run("search", delay=10)
+        schedule.request_run("search", delay=10)
     return jsonify({"id": book_request.id, "status": book_request.status, "created": created}), 201 if created else 200
 
 
@@ -226,7 +225,7 @@ def get_book_by_title():
 
     book_request, _ = book_requests.request_book(pick, current_user.id, another=even_if_owned)
     if book_request.status == WANTED:
-        jobs.request_run("search")
+        schedule.request_run("search")
     return jsonify({**answer, "status": book_request.status, "can_search": bool(settings.get("indexers"))})
 
 
@@ -235,7 +234,7 @@ def get_book_by_title():
 def delete_book_request(request_id):
     book_request = _wanted_item(KIND_BOOK, request_id)
     if any(d.status == DL_IMPORTING for d in book_request.downloads):
-        return jsonify({"error": str(pipeline.ImportingError())}), 409
+        return jsonify({"error": pipeline.TOO_LATE}), 409
     for download in book_request.downloads:
         if download.status in DL_ACTIVE:
             pipeline.cancel(download)
@@ -311,8 +310,8 @@ def activity():
     for d in Download.query.order_by(Download.created_at.desc()):
         latest.setdefault((d.kind, d.issue_id or d.book_request_id), d.id)
     attention = [d for d in finished if d.status == DL_FAILED and d.item is not None and d.item.status == WANTED and latest.get((d.kind, d.issue_id or d.book_request_id)) == d.id]
-    worker = jobs.status()
-    failed_jobs = [job for job in jobs.JOBS if worker.get(job) and not worker[job].get("ok", True)]
+    worker = schedule.status()
+    failed_jobs = [job for job in schedule.JOBS if worker.get(job) and not worker[job].get("ok", True)]
     wanted = BookRequest.query.filter_by(status=WANTED).order_by(BookRequest.created_at.desc()).limit(50).all()
     return jsonify({
         "active": [download_json(d) for d in active],
@@ -326,9 +325,9 @@ def activity():
 @downloads_blueprint.post("/api/jobs/<job>")
 @json_admin_required
 def run_job(job):
-    if job not in jobs.JOBS:
+    if job not in schedule.JOBS:
         abort(404)
-    jobs.request_run(job)
+    schedule.request_run(job)
     return jsonify({"ok": True})
 
 

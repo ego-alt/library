@@ -125,5 +125,8 @@ def search_issue(issue: ComicIssue, cache: dict | None = None, *, raise_client_e
     return pipeline.search_item(KIND_COMIC, issue, cache, raise_client_errors=raise_client_errors)
 
 
-def mark_imported(issue_ids: list[int]) -> None:
-    pipeline.mark_imported(KIND_COMIC, issue_ids)
+def add_by_hand(path: str, issue: ComicIssue) -> None:
+    """File a comic you chose as an issue; its download, if any, is done.
+    ArchiveError when it can't be read."""
+    files.import_file(path, issue)
+    pipeline.mark_imported(KIND_COMIC, [issue.id])

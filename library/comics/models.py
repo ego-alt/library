@@ -12,6 +12,7 @@ from datetime import date
 
 from ..downloads.models import SKIPPED
 from ..models import UtcDateTime, _utcnow, db
+from .names import normalize_number
 
 # Which issues of a series are wanted: every missing one, only those released
 # from now on, or none (you mark them yourself).
@@ -19,6 +20,10 @@ MONITOR_ALL = "all"
 MONITOR_FUTURE = "future"
 MONITOR_NONE = "none"
 MONITOR_CHOICES = (MONITOR_ALL, MONITOR_FUTURE, MONITOR_NONE)
+
+# Where a followed series comes from; the rest are "local", made from files.
+PROVIDERS = ("comicvine", "metron")
+
 
 class ComicSeries(db.Model):
     __tablename__ = "comic_series"
@@ -49,6 +54,24 @@ class ComicSeries(db.Model):
     @property
     def display_name(self) -> str:
         return f"{self.name} ({self.start_year})" if self.start_year else self.name
+
+    @property
+    def followed(self) -> bool:
+        """Whether it comes from a provider, rather than made from files."""
+        return self.provider in PROVIDERS
+
+    @property
+    def pending(self) -> bool:
+        """Just followed: the worker hasn't read its issues yet."""
+        return self.followed and self.refreshed_at is None
+
+    @property
+    def issues_with_files(self) -> list["ComicIssue"]:
+        return [issue for issue in self.issues if issue.filename]
+
+    def issue_numbered(self, number: str) -> "ComicIssue | None":
+        """Its issue of this (normalized) number."""
+        return next((i for i in self.issues if normalize_number(i.number) == number), None)
 
 
 class ComicIssue(db.Model):

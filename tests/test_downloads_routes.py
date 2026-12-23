@@ -5,7 +5,7 @@ import pytest
 
 from library.books import openlibrary
 from library.books.models import BookRequest
-from library.downloads import jobs
+from library.downloads import schedule
 from library.downloads.models import DOWNLOADED, WANTED, downloaded
 from library.models import Book, _utcnow, db
 
@@ -98,7 +98,7 @@ def test_ask_by_title_leaves_the_search_to_the_worker(admin_client, ol, comic_di
     ol.rows = [_row("Dune Messiah", key="/works/OL2W"), _row("Dune")]
     code, answer = _ask(admin_client, "dune", "Herbert, Frank")
     assert code == 200 and answer == {"title": "Dune", "author": "Frank Herbert", "status": WANTED, "can_search": False}
-    assert BookRequest.query.one().ol_key == "/works/OL1W" and jobs.status()["pending"] == ["search"]
+    assert BookRequest.query.one().ol_key == "/works/OL1W" and schedule.status()["pending"] == ["search"]
     _ask(admin_client, "Dune")
     assert BookRequest.query.count() == 1
 
