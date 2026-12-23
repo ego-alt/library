@@ -9,12 +9,22 @@ SEARCH_URL = "https://openlibrary.org/search.json"
 COVER_URL = "https://covers.openlibrary.org/b/id/{}-M.jpg"
 
 
+SHORTEST_QUERY = 3  # it refuses less, which many Chinese titles are
+
+
 class OpenLibraryError(Exception):
     pass
 
 
+def by_title(title: str) -> str:
+    """The query for works with these words in their title."""
+    return 'title:"{}"'.format(title.replace('"', " ").strip())
+
+
 def search(query: str, limit: int = 20, transport: httpx.BaseTransport | None = None) -> list[dict]:
     """Works matching a title or author: [{ol_key, title, author, year, cover_url}]."""
+    if len(query) < SHORTEST_QUERY:
+        query = by_title(query)
     params = {"q": query, "limit": limit, "fields": "key,title,author_name,first_publish_year,cover_i"}
     try:
         with httpx.Client(timeout=20, headers={"User-Agent": USER_AGENT}, transport=transport) as http:

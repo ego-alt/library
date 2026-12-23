@@ -145,3 +145,11 @@ def test_openlibrary_search_parses_docs():
 
     results = openlibrary.search("piranesi", transport=httpx.MockTransport(handler))
     assert results == [{"ol_key": "/works/OL1W", "title": "Piranesi", "author": "Susanna Clarke", "year": 2020, "cover_url": "https://covers.openlibrary.org/b/id/123-M.jpg"}]
+
+
+def test_openlibrary_takes_a_two_character_title():
+    import httpx
+
+    asked = []
+    openlibrary.search("三体", transport=httpx.MockTransport(lambda r: asked.append(r.url.params["q"]) or httpx.Response(200, json={"docs": []})))
+    assert asked == ['title:"三体"']
