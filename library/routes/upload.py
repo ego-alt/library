@@ -9,7 +9,7 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user
 
 from ..books.files import generate_filename, has_toc
-from ..books.titles import author_surname
+from ..books.titles import same_author, same_title
 from ..epub.cover import get_epub_cover_path, read_epub_cover
 from ..epub.package import extract_metadata
 from ..images import cover_mimetype, fallback_cover_svg, guess_cover_mimetype_from_bytes
@@ -62,12 +62,12 @@ def _sweep_incoming():
 
 
 def _already_have(title: str, author: str) -> bool:
-    """Whether the library already has this book (same title, same author's
-    surname), so the review panel can say so before a second copy goes in."""
-    if not title.strip():
-        return False
-    same_title = Book.query.filter(Book.deleted_at.is_(None), db.func.lower(Book.title) == title.strip().lower())
-    return any(author_surname(b.author) == author_surname(author) and user_can_access_book(b) for b in same_title)
+    """Whether the library already has this book, so the review panel can say
+    so before a second copy goes in."""
+    return any(
+        same_title(book.title, title) and same_author(book.author, author) and user_can_access_book(book)
+        for book in Book.query.filter(Book.deleted_at.is_(None))
+    )
 
 
 @upload_blueprint.route("/upload_book", methods=["POST"])

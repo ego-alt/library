@@ -79,6 +79,7 @@ def test_staging_a_book_already_in_the_library_says_so(standard_client, app):
     db.session.commit()
     assert _stage(standard_client, title="Brave New World", author="Aldous Huxley")["already_have"] is True
     assert _stage(standard_client, title="Brave New World", author="Someone Else")["already_have"] is False
+    assert _stage(standard_client, title="Brave New World (Vintage Classics)", author="Aldous Huxley")["already_have"] is True
 
 
 def test_upload_book_accepts_epub2_with_ncx_only(standard_client, monkeypatch):
