@@ -1,4 +1,4 @@
-from library.matching import DEFAULT_MATCH_THRESHOLD, rank_matches, score_book
+from library.books.matching import DEFAULT_MATCH_THRESHOLD, rank_matches, score_book
 
 
 class _Book:
@@ -68,3 +68,9 @@ def test_author_only_query_scores_on_author():
     assert score_book("", "herbert", "Dune", "Frank Herbert") >= DEFAULT_MATCH_THRESHOLD
     assert score_book("", "Herbert, Frank", "Dune", "Frank Herbert") == 1.0
     assert score_book("", "Rowling", "Dune", "Frank Herbert") < DEFAULT_MATCH_THRESHOLD
+
+
+def test_reads_chinese_and_accents():
+    assert score_book("三體", "劉慈欣", "三體", "劉慈欣") == 1
+    assert score_book("三體", "", "活著", "") == 0
+    assert score_book("Cien años", "García", "Cien anos", "Garcia") == 1

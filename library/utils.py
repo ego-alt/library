@@ -5,6 +5,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import uuid4
 
+NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
+
 
 @contextmanager
 def replacing(path: str) -> Iterator[str]:
@@ -36,8 +38,7 @@ def display_author(author: str | None) -> str:
         return "Unknown author"
     if name.count(",") == 1 and "&" not in name and " and " not in name.lower():
         last, first = (part.strip() for part in name.split(","))
-        suffixes = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv"}
-        if last and first and first.lower() not in suffixes and len(first.split()) <= 3:
+        if last and first and first.lower().rstrip(".") not in NAME_SUFFIXES and len(first.split()) <= 3:
             return f"{first} {last}"
     return name
 

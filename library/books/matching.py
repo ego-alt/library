@@ -12,10 +12,9 @@ Title carries most of the weight; author only nudges the score when both sides
 have one, since scan metadata frequently omits or mangles the author.
 """
 
-import re
 from difflib import SequenceMatcher
 
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
+from .titles import words
 
 # Default similarity cutoff (0–1) for treating a library book as the scanned
 # one. Overridable per-deployment via the LIBRARY_MATCH_THRESHOLD config/env var.
@@ -25,15 +24,11 @@ _TITLE_WEIGHT = 0.7
 _AUTHOR_WEIGHT = 0.3
 
 
-def _tokens(text):
-    return _TOKEN_RE.findall((text or "").lower())
-
-
 def _token_set_ratio(a, b):
     """SequenceMatcher ratio over sorted, de-duplicated tokens, so word order
     and punctuation don't matter ("Rowling, J. K." == "J. K. Rowling")."""
-    ta = " ".join(sorted(set(_tokens(a))))
-    tb = " ".join(sorted(set(_tokens(b))))
+    ta = " ".join(sorted(set(words(a))))
+    tb = " ".join(sorted(set(words(b))))
     if not ta or not tb:
         return 0.0
     return SequenceMatcher(None, ta, tb).ratio()
@@ -41,13 +36,13 @@ def _token_set_ratio(a, b):
 
 def score_book(query_title, query_author, book_title, book_author):
     """Similarity in [0, 1] between a scanned book and a library book."""
-    if not _tokens(query_title):
+    if not words(query_title):
         # Author-only lookup ("what do I have by Herbert?"): the author is all
         # there is to go on, so it carries the whole score.
         return _token_set_ratio(query_author, book_author)
     title = _token_set_ratio(query_title, book_title)
     # Only let the author move the score when both sides actually have one.
-    if _tokens(query_author) and _tokens(book_author):
+    if words(query_author) and words(book_author):
         author = _token_set_ratio(query_author, book_author)
         return _TITLE_WEIGHT * title + _AUTHOR_WEIGHT * author
     return title

@@ -21,11 +21,11 @@ from ..access import (
     visible_books,
 )
 from ..books.files import purge_trash
+from ..books.matching import DEFAULT_MATCH_THRESHOLD, rank_matches
 from ..choices import BookProgressChoice
 from ..epub.cover import read_epub_cover
 from ..extensions import cache
 from ..images import COVER_STYLE, fallback_cover_svg, image_mimetype
-from ..matching import DEFAULT_MATCH_THRESHOLD, rank_matches
 from ..models import (
     Book,
     Bookmark,

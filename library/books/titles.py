@@ -1,5 +1,5 @@
 """Telling whether two titles, or a title and a file's name, are the same book.
-For the scanner's looser, spelling-based guess see library/matching.py."""
+For the scanner's looser, spelling-based guess see matching.py."""
 
 import re
 import unicodedata
@@ -7,8 +7,9 @@ from collections.abc import Iterable
 from functools import lru_cache
 from typing import NamedTuple
 
+from ..utils import NAME_SUFFIXES
+
 STOPWORDS = frozenset({"the", "a", "an", "of", "and", "in", "on", "to", "for"})
-_NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii"})
 _CJK = "\u3005-\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af"
 _WORD = re.compile(rf"[{_CJK}]+|[^\W_{_CJK}]+")
 _IS_CJK = re.compile(rf"[{_CJK}]")
@@ -71,7 +72,7 @@ def author_surname(author: str | None) -> str | None:
     Pratchett, Neil Gaiman" -> pratchett, catalogue-style "Judt, Tony" -> judt.
     A Chinese name is kept whole."""
     first = _BETWEEN_AUTHORS.split(author or "", maxsplit=1)[0]
-    names = [w for w in words(first) if w not in _NAME_SUFFIXES]
+    names = [w for w in words(first) if w not in NAME_SUFFIXES]
     return names[-1] if names else None
 
 
