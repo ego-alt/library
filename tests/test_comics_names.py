@@ -4,6 +4,7 @@ from library.comics.names import (
     normalize_number,
     parse,
     safe_filename,
+    same_series,
     series_similarity,
     sort_number,
 )
@@ -57,3 +58,15 @@ def test_series_similarity():
 
 def test_safe_filename():
     assert safe_filename('What If...? / Who: "Me"') == "What If... Who Me"
+
+
+@pytest.mark.parametrize("a, b, same", [
+    ("The Amazing Spider-Man", "Amazing Spider Man", True),
+    ("Saga", "SAGA", True),
+    ("三體", "三體", True),
+    ("Batman", "Batman Annual", False),
+    ("Batman", "Batman Beyond", False),
+    ("三體", "活著", False),
+])
+def test_same_series(a, b, same):
+    assert same_series(a, b) is same and same_series(b, a) is same

@@ -128,6 +128,7 @@ def test_old_pages_are_gone(admin_client, comic_dir):
         ("get", "/api/get/search/comics?q=saga"),
         ("post", "/api/get/books"),
         ("post", "/comics/api/series"),
+        ("post", "/comics/api/series/by-name"),
         ("patch", "/comics/api/series/1"),
         ("post", "/comics/api/series/1/search"),
         ("patch", "/comics/api/issues/1"),
@@ -312,3 +313,42 @@ def test_the_shelf_and_a_series_as_data(standard_client, comic_dir, tmp_path, st
     assert data["series"]["name"].startswith("Saga") and data["up_next"] == have.id
     assert [(i["number"], i["page"], i["has_file"]) for i in data["issues"]] == [("1", 1, True)], "missing issues are for admins"
     assert standard_client.get("/comics/api/series/9999/issues").status_code == 404
+
+
+def _follow(client, name, **more):
+    r = client.post("/comics/api/series/by-name", json={"name": name, **more})
+    return r.status_code, r.get_json()
+
+
+def test_follow_by_name_reads_the_issues_and_wants_none(admin_client, comic_dir, provider):
+    code, answer = _follow(admin_client, "the saga")
+    assert code == 200 and answer["name"] == "Saga (2012)" and answer["can_download"] is False
+    assert [(i["number"], i["status"]) for i in answer["issues"]] == [("1", SKIPPED), ("2", SKIPPED), ("3", SKIPPED)]
+    assert _follow(admin_client, "Saga", year=2012)[1]["id"] == answer["id"]
+    assert _follow(admin_client, "comicvine:49901")[1]["id"] == answer["id"]
+    assert ComicSeries.query.count() == 1
+
+
+def test_follow_by_name_lists_the_choices_when_it_isnt_clear(admin_client, comic_dir, provider, monkeypatch):
+    row = provider.search_series("")[0]
+    monkeypatch.setattr(provider, "search_series", lambda q: [row, {**row, "provider_id": "7", "publisher": "Panini"}, {**row, "name": "Saga of X"}])
+    code, answer = _follow(admin_client, "Saga")
+    assert code == 404 and "Saga (2012), Image, 3 issues, id comicvine:49901; Saga (2012), Panini, 3 issues, id comicvine:7." in answer["error"]
+    assert "Saga of X" not in answer["error"]
+    assert "Saga of X" in _follow(admin_client, "Saga", year=1999)[1]["error"]
+    monkeypatch.setattr(provider, "search_series", lambda q: [])
+    assert "No comic series" in _follow(admin_client, "Nope")[1]["error"] and _follow(admin_client, " ")[0] == 400
+    assert ComicSeries.query.count() == 0
+
+
+def test_follow_by_name_reads_a_just_followed_series(admin_client, comic_dir, provider):
+    admin_client.post("/comics/api/series", json={"provider": "comicvine", "provider_id": "49901", "monitor": "future"})
+    issues = _follow(admin_client, "Saga")[1]["issues"]
+    assert [i["status"] for i in issues] == [SKIPPED, SKIPPED, WANTED]
+
+
+def test_downloads_lists_wanted_comics_by_series(admin_client, saga):
+    ids = [i.id for i in saga.issues]
+    admin_client.post("/comics/api/issues/bulk", json={"ids": ids, "status": "wanted"})
+    wanted = admin_client.get("/api/downloads").get_json()["wanted_comics"]
+    assert wanted == [{"series_id": saga.id, "series": "Saga (2012)", "numbers": ["1", "2"], "searched_at": None}]

@@ -1,18 +1,27 @@
 """Following series: adding them from a provider, and keeping their issues
 up to date."""
 
+import re
 from datetime import date, datetime, timedelta
 
 from ..downloads.models import SKIPPED, WANTED, set_wanted
 from ..models import _utcnow, db
 from . import names
-from .models import MONITOR_ALL, MONITOR_FUTURE, PROVIDERS, ComicIssue, ComicSeries
+from .models import (
+    MONITOR_ALL,
+    MONITOR_FUTURE,
+    MONITOR_NONE,
+    PROVIDERS,
+    ComicIssue,
+    ComicSeries,
+)
 from .providers import get_provider
 
 # Series are re-read from their provider this often (ongoing ones) or a tenth
 # as often (no new issue for a year).
 REFRESH_EVERY = timedelta(days=1)
 REFRESH_ENDED_EVERY = timedelta(days=10)
+_PROVIDER_ID = re.compile(rf"({'|'.join(PROVIDERS)}):(\d+)")
 
 
 def _apply_series(series: ComicSeries, data: dict) -> None:
@@ -91,6 +100,31 @@ def add_series(provider_name: str, provider_id: str, monitor: str = MONITOR_FUTU
         sync_issues(series, provider.get_issues(provider_id), first_sync=True)
     db.session.commit()
     return series
+
+
+def _fits(name: str, year: int | None, wanted: str, wanted_year: int | None) -> bool:
+    return names.same_series(name, wanted) and (not wanted_year or year == wanted_year)
+
+
+def follow_named(wanted: str, year: int | None = None) -> tuple[ComicSeries | None, list[dict]]:
+    """Follow the series of this name, or of an id like "comicvine:49901", and read its
+    issues. New ones start with no issue wanted. Returns (series, []), or None and
+    what the provider has when no single series is clearly the one."""
+    if match := _PROVIDER_ID.fullmatch(wanted.strip().lower()):
+        series = add_series(match[1], match[2], MONITOR_NONE)
+    else:
+        followed = [s for s in ComicSeries.query.filter(ComicSeries.provider.in_(PROVIDERS)) if _fits(s.name, s.start_year, wanted, year)]
+        if len(followed) == 1:
+            series = followed[0]
+        else:
+            found = get_provider().search_series(wanted)
+            fits = [row for row in found if _fits(row["name"], row["start_year"], wanted, year)]
+            if len(fits) != 1:
+                return None, fits or found
+            series = add_series(fits[0]["provider"], fits[0]["provider_id"], MONITOR_NONE)
+    if series.pending:
+        refresh_series(series)
+    return series, []
 
 
 def refresh_series(series: ComicSeries) -> int:

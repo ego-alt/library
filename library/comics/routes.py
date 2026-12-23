@@ -36,11 +36,12 @@ from . import (
 )
 from .models import MONITOR_CHOICES, ComicIssue, ComicProgress, ComicSeries
 from .serialize import issue_json, series_cover
-from .series import add_series, refresh_series, set_monitor
+from .series import add_series, follow_named, refresh_series, set_monitor
 
 comics_blueprint = Blueprint("comics", __name__, url_prefix="/comics", template_folder="../templates")
 
 MONITOR_ERROR = "Choose New issues, All missing or None."
+CANDIDATES_NAMED = 10
 
 
 @comics_blueprint.app_template_filter("comic_date")
@@ -255,6 +256,44 @@ def create_series():
         return jsonify({"error": str(e)}), 502
     schedule.request_run("refresh")
     return jsonify({"id": series.id, "url": url_for("comics.series_page", series_id=series.id)}), 201
+
+
+def _candidate(row: dict) -> str:
+    """A series to choose from: "Saga (2012), Image, 60 issues, id comicvine:49901"."""
+    details = [
+        f"{row['name']} ({row['start_year']})" if row["start_year"] else row["name"],
+        row["publisher"],
+        f"{row['issue_count']} issues" if row["issue_count"] else None,
+        f"id {row['provider']}:{row['provider_id']}",
+    ]
+    return ", ".join(d for d in details if d)
+
+
+@comics_blueprint.post("/api/series/by-name")
+@json_admin_required
+def follow_series_by_name():
+    """Follow a series by {name, year}, for the MCP server, which then says which
+    issues it wants. Follows nothing when no single series is clearly the one."""
+    data = request.get_json(silent=True) or {}
+    name, year = str(data.get("name") or "").strip(), data.get("year") or None
+    if not name:
+        return jsonify({"error": "Which series?"}), 400
+    try:
+        series, found = follow_named(name, year)
+    except providers.ProviderError as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 502
+    if series is None:
+        if not found:
+            return jsonify({"error": "No comic series by that name, so nothing was followed."}), 404
+        near = "; ".join(_candidate(row) for row in found[:CANDIDATES_NAMED])
+        return jsonify({"error": f"No single clear match, so nothing was followed. It could be: {near}. Try again with one's id."}), 404
+    return jsonify({
+        "id": series.id,
+        "name": series.display_name,
+        "issues": [issue_json(issue) for issue in series.issues],
+        "can_download": _downloads_ready(),
+    })
 
 
 @comics_blueprint.get("/api/shelf")

@@ -145,6 +145,15 @@ def normalize_series(name: str) -> str:
     return re.sub(r"\s+", " ", name).strip()
 
 
+def same_series(a: str, b: str) -> bool:
+    """Whether two names are the same series, give or take articles, spacing and
+    punctuation. An annual is its own series."""
+    plain_a, plain_b = (normalize_series(name).replace(" ", "") for name in (a, b))
+    if not plain_a or not plain_b:
+        return a.strip().casefold() == b.strip().casefold()
+    return plain_a == plain_b and ("annual" in a.lower()) == ("annual" in b.lower())
+
+
 def series_similarity(a: str, b: str) -> float:
     """0-1: how alike two series names are once normalized."""
     a, b = normalize_series(a), normalize_series(b)
