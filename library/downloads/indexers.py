@@ -37,6 +37,23 @@ class Release:
     score: float = 0.0
     note: str = ""
 
+    def objection(self, opts: dict, max_size_mb: int | None) -> str | None:
+        """Why your settings rule this release out, or None when they don't."""
+        title = self.title.lower()
+        if rejected := next((w for w in opts["rejected_words"] if w and w.lower() in title), None):
+            return f"Has “{rejected}”"
+        if max_size_mb and self.size and self.size > int(max_size_mb) * 1024 * 1024:
+            return "Too big"
+        if self.protocol == "torrent" and self.seeders == 0:
+            return "No seeders"
+        return None
+
+    def bonus(self, opts: dict) -> float:
+        """What your preferred words and its seeders add to its score."""
+        title = self.title.lower()
+        preferred = sum(1 for w in opts["preferred_words"] if w and w.lower() in title)
+        return preferred / 10 + min(self.seeders or 0, 50) / 1000
+
     def public(self) -> dict:
         """For the browser: everything but the link, which can hold the indexer's key."""
         return {"title": self.title, "size": self.size, "indexer": self.indexer, "protocol": self.protocol, "published": self.published, "seeders": self.seeders, "score": round(self.score, 2), "note": self.note}

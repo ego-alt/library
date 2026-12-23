@@ -19,50 +19,44 @@ def _issue_year(issue: ComicIssue) -> int | None:
     return when.year if when else None
 
 
+def _release_years(issue: ComicIssue) -> set[int]:
+    """The years a release of an issue can carry: its own, or its series' first."""
+    return {year for year in (_issue_year(issue), issue.series.start_year) if year}
+
+
+def _mismatch(parsed: names.ParsedName, issue: ComicIssue) -> str | None:
+    """Why a release isn't the issue; None when it is."""
+    if parsed.trade:
+        return "A collection"
+    if parsed.number is None:
+        return "No issue number"
+    if parsed.number != names.normalize_number(issue.number):
+        return f"Issue #{parsed.number}"
+    if parsed.annual != ("annual" in issue.series.name.lower()):
+        return "Annual" if parsed.annual else "Not the annual"
+    if names.series_similarity(parsed.series, issue.series.name) < files.SERIES_MATCH:
+        return f"Another series ({parsed.series})"
+    years = _release_years(issue)
+    if parsed.year and years and min(abs(parsed.year - year) for year in years) > 1:
+        return f"From {parsed.year}"
+    return None
+
+
 def score_release(release: indexers.Release, issue: ComicIssue, opts: dict, blocked: set[str]) -> float | None:
     """How good a release is for an issue, or None when it isn't that issue.
     Sets release.note to why, for the manual search list."""
-    series = issue.series
-    if release.title in blocked:
-        release.note = "Failed before"
-        return None
     parsed = names.parse(release.title)
-    if parsed.trade:
-        release.note = "A collection"
+    release.note = (
+        ("Failed before" if release.title in blocked else None)
+        or _mismatch(parsed, issue)
+        or release.objection(opts, opts.get("max_size_mb"))
+        or ""
+    )
+    if release.note:
         return None
-    if parsed.number is None or parsed.number != names.normalize_number(issue.number):
-        release.note = f"Issue #{parsed.number}" if parsed.number else "No issue number"
-        return None
-    if parsed.annual != ("annual" in series.name.lower()):
-        release.note = "Annual" if parsed.annual else "Not the annual"
-        return None
-    similarity = names.series_similarity(parsed.series, series.name)
-    if similarity < files.SERIES_MATCH:
-        release.note = f"Another series ({parsed.series})"
-        return None
-    years = {y for y in (_issue_year(issue), series.start_year) if y}
-    if parsed.year and years and min(abs(parsed.year - y) for y in years) > 1:
-        release.note = f"From {parsed.year}"
-        return None
-    title = release.title.lower()
-    rejected = next((w for w in opts["rejected_words"] if w and w.lower() in title), None)
-    if rejected:
-        release.note = f"Has “{rejected}”"
-        return None
-    max_size = int(opts.get("max_size_mb") or 0) * 1024 * 1024
-    if max_size and release.size and release.size > max_size:
-        release.note = "Too big"
-        return None
-    if release.protocol == "torrent" and release.seeders == 0:
-        release.note = "No seeders"
-        return None
-    score = similarity
-    score += sum(0.1 for w in opts["preferred_words"] if w and w.lower() in title)
-    if parsed.year and parsed.year in years:
+    score = names.series_similarity(parsed.series, issue.series.name) + release.bonus(opts)
+    if parsed.year in _release_years(issue):
         score += 0.05
-    if release.seeders:
-        score += min(release.seeders, 50) / 1000
-    release.note = ""
     return score
 
 

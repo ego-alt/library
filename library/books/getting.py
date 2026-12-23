@@ -8,6 +8,7 @@ import re
 from flask import url_for
 
 from ..downloads import pipeline
+from ..downloads.indexers import Release
 from ..downloads.models import (
     DOWNLOADED,
     KIND_BOOK,
@@ -38,51 +39,43 @@ _OTHER_FORMATS = re.compile(r"\b(pdf|mobi|azw3?|kfx|djvu|cbz|cbr)\b")
 _COLLECTION = re.compile(r"\b(collection|omnibus|box ?set|boxed set|complete works|\d+ books)\b")
 
 
-def score_release(release, request: BookRequest, opts: dict, blocked: set[str]) -> float | None:
-    """How good a release is for a book, or None when it isn't that book (or
-    isn't an EPUB). Sets release.note to why, for the manual search list."""
-    if release.title in blocked:
-        release.note = "Failed before"
-        return None
-    found = set(words(release.title))
-    text = " ".join(words(release.title))
+def _mismatch(release: Release, request: BookRequest) -> str | None:
+    """Why a release isn't the book, or isn't an EPUB of it; None when it is."""
     if not mentions_title(release.title, request.title):
-        release.note = "Another title"
-        return None
+        return "Another title"
     surname = author_surname(request.author)
     if surname and not mentions(release.title, surname):
-        release.note = "No author name"
-        return None
+        return "No author name"
+    found = words(release.title)
+    text = " ".join(found)
     if _AUDIO.search(text):
-        release.note = "An audiobook"
-        return None
+        return "An audiobook"
     if _COLLECTION.search(text) and not _COLLECTION.search(" ".join(words(request.title))):
-        release.note = "A collection"
-        return None
+        return "A collection"
     if "epub" not in found and _OTHER_FORMATS.search(text):
-        release.note = "Not an EPUB"
+        return "Not an EPUB"
+    return None
+
+
+def score_release(release: Release, request: BookRequest, opts: dict, blocked: set[str]) -> float | None:
+    """How good a release is for a book, or None when it isn't that book (or
+    isn't an EPUB). Sets release.note to why, for the manual search list.
+    Fewer extra words means a closer match: "Dune" over "Dune Messiah"."""
+    release.note = (
+        ("Failed before" if release.title in blocked else None)
+        or _mismatch(release, request)
+        or release.objection(opts, opts.get("book_max_size_mb"))
+        or ""
+    )
+    if release.note:
         return None
-    title = release.title.lower()
-    rejected = next((w for w in opts["rejected_words"] if w and w.lower() in title), None)
-    if rejected:
-        release.note = f"Has “{rejected}”"
-        return None
-    max_size = int(opts.get("book_max_size_mb") or 0) * 1024 * 1024
-    if max_size and release.size and release.size > max_size:
-        release.note = "Too big"
-        return None
-    if release.protocol == "torrent" and release.seeders == 0:
-        release.note = "No seeders"
-        return None
-    # Fewer extra words means a closer match ("Dune" over "Dune Messiah").
-    extra = len(found - set(words(request.title)) - {surname} - STOPWORDS)
-    score = 1.0 - min(extra, 20) / 100
-    score += 0.2 if "epub" in found else 0
-    score += 0.1 if "retail" in found else 0
-    score += sum(0.1 for w in opts["preferred_words"] if w and w.lower() in title)
-    if release.seeders:
-        score += min(release.seeders, 50) / 1000
-    release.note = ""
+    found = set(words(release.title))
+    extra = found - set(words(request.title)) - {author_surname(request.author)} - STOPWORDS
+    score = 1.0 - min(len(extra), 20) / 100 + release.bonus(opts)
+    if "epub" in found:
+        score += 0.2
+    if "retail" in found:
+        score += 0.1
     return score
 
 
