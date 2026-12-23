@@ -82,14 +82,14 @@ def _midnight(day, zone, days_after=0):
         return None
 
 
-def _last_read_clauses(start, end, zone):
-    """Last read from `start` to `end`: dates, inclusive, in `zone`; either may
+def _between(column, start, end, zone):
+    """`column` from `start` to `end`: dates, inclusive, in `zone`; either may
     be None."""
     clauses = []
     if after := _midnight(start, zone):
-        clauses.append(Bookmark.last_read >= after)
+        clauses.append(column >= after)
     if before := _midnight(end, zone, days_after=1):
-        clauses.append(Bookmark.last_read < before)
+        clauses.append(column < before)
     return clauses
 
 
@@ -99,7 +99,8 @@ def _filtered_book_query(filters=None, view=VIEW_ALL):
     filters["q"] is the library's search box: every word must appear in the
     title, author, or one of your tags. filters["tag"] is one of your tags
     exactly, in any case. filters["read_from"] and ["read_to"] are the dates you
-    last read it, in filters["tz"] or else UTC. Signed out, only "q" applies."""
+    last read it, and ["added_from"] and ["added_to"] the dates it was added, in
+    filters["tz"] or else UTC. Signed out, only "q" and the added dates apply."""
     query = visible_books()
 
     if current_user.is_authenticated:
@@ -121,10 +122,10 @@ def _filtered_book_query(filters=None, view=VIEW_ALL):
     if not filters:
         return query
 
+    zone = filters.get("tz") or timezone.utc
+    query = query.filter(*_between(Book.created_at, filters.get("added_from"), filters.get("added_to"), zone))
     if current_user.is_authenticated:
-        query = query.filter(*_last_read_clauses(
-            filters.get("read_from"), filters.get("read_to"), filters.get("tz") or timezone.utc
-        ))
+        query = query.filter(*_between(Bookmark.last_read, filters.get("read_from"), filters.get("read_to"), zone))
         if tag := filters.get("tag"):
             query = query.filter(_tag_match(db.func.lower(Tag.name) == tag.lower()))
 
@@ -174,6 +175,7 @@ def get_covers(offset=0, limit=BOOKS_PER_LOAD, filters=None, view=VIEW_ALL):
     return [
         {
             **book_card(book),
+            "added": book.created_at.isoformat(timespec="seconds"),
             "progress": _progress(book, status, chapter, position),
             "finished": status == BookProgressChoice.FINISHED,
             "last_read": last_read.isoformat(timespec="seconds") if last_read and status else None,
@@ -234,7 +236,7 @@ def _requested_filters() -> dict:
     for key in ("q", "tag"):
         if value := (request.args.get(key) or "").strip():
             filters[key] = value
-    for key in ("read_from", "read_to"):
+    for key in ("read_from", "read_to", "added_from", "added_to"):
         if value := request.args.get(key):
             try:
                 filters[key] = date.fromisoformat(value)

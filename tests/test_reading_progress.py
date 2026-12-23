@@ -141,6 +141,21 @@ def test_books_filter_by_one_exact_tag_and_read_dates_in_a_time_zone(standard_cl
     assert standard_client.get(in_2026 + "&tz=Mars/Base").status_code == 400
 
 
+def test_books_carry_when_they_were_added_and_filter_by_it(client, standard_client, book_dir):
+    for name, when in (("Old", datetime(2026, 12, 15, 12, tzinfo=timezone.utc)),
+                       ("Late", datetime(2026, 12, 15, 23, 30, tzinfo=timezone.utc)),
+                       ("New", datetime(2026, 12, 22, 9, tzinfo=timezone.utc))):
+        _add_book(book_dir, f"{name}.epub", name).created_at = when
+    db.session.commit()
+    r = standard_client.get("/load_more/0?added_from=2026-12-16")
+    assert [(b["title"], b["added"]) for b in r.get_json()] == [("New", "2026-12-22T09:00:00+00:00")]
+    assert r.headers["X-Total-Count"] == "1"
+    titles = lambda q: [b["title"] for b in client.get(f"/load_more/0?{q}").get_json()]  # noqa: E731
+    assert titles("added_from=2026-12-16&tz=Asia/Hong_Kong") == ["New", "Late"]
+    assert titles("added_to=2026-12-15") == ["Late", "Old"]
+    assert client.get("/load_more/0?added_from=last week").status_code == 400
+
+
 def test_dates_at_the_edge_of_the_calendar_bound_nothing(standard_client, standard_user, book_dir):
     book = _add_book(book_dir, "a.epub", "Read")
     db.session.add(Bookmark(user_id=standard_user.id, book_id=book.id, status=BookProgressChoice.FINISHED,
