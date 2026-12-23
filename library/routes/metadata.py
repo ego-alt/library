@@ -1,24 +1,31 @@
-import os
-
 from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user
 
+from ..access import (
+    get_accessible_book_or_404,
+    is_admin,
+    json_login_required,
+    visible_books,
+)
 from ..choices import AccessLevelChoice
 from ..epub.cover import update_epub_cover
 from ..images import NotAnImageError
-from ..models import Book, Bookmark, BookProgressChoice, Tag, book_tags, db
+from ..models import (
+    Book,
+    Bookmark,
+    BookProgressChoice,
+    Tag,
+    book_tags,
+    commit_or_rollback,
+    db,
+)
 from ..utils import display_author
 from ._helpers import (
     attach_tag,
     book_status,
     clean_tag_names,
-    commit_or_rollback,
     cover_url,
-    get_accessible_book_or_404,
     get_or_create_tag,
-    is_admin,
-    json_login_required,
-    user_can_access_book,
 )
 
 metadata_blueprint = Blueprint("metadata_routes", __name__)
@@ -48,15 +55,8 @@ def _list_book_tags(book_id: int, user_id: int) -> list[str]:
 def _set_bookmark_status(book_id: int, user_id: int, status_value: str):
     """Set the user's reading status for a book."""
     new_status = BookProgressChoice(status_value)
-    bookmark = Bookmark.query.filter_by(book_id=book_id, user_id=user_id).first()
-
-    if bookmark is None:
-        if new_status == BookProgressChoice.UNREAD:
-            return
-        db.session.add(
-            Bookmark(user_id=user_id, book_id=book_id, status=new_status)
-        )
-    else:
+    if new_status != BookProgressChoice.UNREAD or Bookmark.find(book_id, user_id):
+        bookmark = Bookmark.find_or_add(book_id, user_id)
         bookmark.status = new_status
 
 
@@ -148,8 +148,8 @@ def bulk_update():
     if not filenames or not (add or drop or status_value):
         return jsonify({"error": "Give filenames, and tags to add or remove or a status."}), 400
 
-    found = {b.filename: b for b in Book.query.filter(Book.filename.in_(filenames), Book.deleted_at.is_(None))}
-    books = [found[f] for f in filenames if f in found and user_can_access_book(found[f])]
+    found = {b.filename: b for b in visible_books().filter(Book.filename.in_(filenames))}
+    books = [found[f] for f in filenames if f in found]
     with commit_or_rollback():
         tags = {name.lower(): get_or_create_tag(name, current_user.id) for name in add if name.lower() not in drop} if books else {}
         dropped = [t.id for t in Tag.query.filter_by(user_id=current_user.id) if t.name.lower() in drop] if drop else []
@@ -197,11 +197,10 @@ def update_cover():
     book = get_accessible_book_or_404(request.form["filename"])
     if not is_admin() and book.uploaded_by != current_user.id:
         return jsonify({"error": "Only an admin can change this book's cover."}), 403
-    epub_file_path = os.path.join(current_app.config["BOOK_DIR"], book.filename)
 
     try:
         new_cover_bytes = cover_file.read()
-        cover_path = update_epub_cover(epub_file_path, new_cover_bytes)
+        cover_path = update_epub_cover(book.path, new_cover_bytes)
         if book.cover_path != cover_path:
             book.cover_path = cover_path
             db.session.commit()

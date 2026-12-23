@@ -1,6 +1,9 @@
 import json
+import os
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
+from flask import current_app
 from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import DateTime
@@ -15,6 +18,17 @@ def _utcnow():
 
 
 db = SQLAlchemy()
+
+
+@contextmanager
+def commit_or_rollback():
+    """Commit on success, roll back and re-raise on failure."""
+    try:
+        yield
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 class UtcDateTime(TypeDecorator):
@@ -114,6 +128,25 @@ class Book(db.Model):
     )
     uploaded_by_user = db.relationship("User", back_populates="uploaded_books")
 
+    @classmethod
+    def on_shelves(cls):
+        """A query for the books that aren't in the trash."""
+        return cls.query.filter(cls.deleted_at.is_(None))
+
+    @property
+    def path(self) -> str:
+        """Where its EPUB is on disk."""
+        return os.path.join(current_app.config["BOOK_DIR"], self.filename)
+
+    @property
+    def mtime(self) -> int | None:
+        """When its EPUB last changed, or None if the file is missing. A new cover
+        rewrites the file, so this versions URLs and caches made from it."""
+        try:
+            return int(os.path.getmtime(self.path))
+        except OSError:
+            return None
+
 
 class Tag(db.Model):
     __tablename__ = "tags"
@@ -152,6 +185,18 @@ class Bookmark(db.Model):
     # Relationships
     user = db.relationship("User", back_populates="bookmarks")
     book = db.relationship("Book", back_populates="bookmarks")
+
+    @classmethod
+    def find(cls, book_id: int, user_id: int) -> "Bookmark | None":
+        return cls.query.filter_by(book_id=book_id, user_id=user_id).first()
+
+    @classmethod
+    def find_or_add(cls, book_id: int, user_id: int) -> "Bookmark":
+        bookmark = cls.find(book_id, user_id)
+        if bookmark is None:
+            bookmark = cls(book_id=book_id, user_id=user_id)
+            db.session.add(bookmark)
+        return bookmark
 
     # Ensure each user can only have one bookmark per book
     __table_args__ = (

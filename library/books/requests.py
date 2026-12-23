@@ -46,7 +46,7 @@ def standings(found: list[dict]) -> list[Standing]:
     """What each book found on Open Library is to the library, in the same order."""
     keys = [book["ol_key"] for book in found]
     requests = {r.ol_key: r for r in BookRequest.query.filter(BookRequest.ol_key.in_(keys))}
-    shelf = Book.query.filter(Book.deleted_at.is_(None)).order_by(Book.id).all()
+    shelf = Book.on_shelves().order_by(Book.id).all()
 
     def standing(book: dict) -> Standing:
         request = requests.get(book["ol_key"])

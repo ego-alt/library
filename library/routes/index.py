@@ -7,35 +7,37 @@ from flask import (
     abort,
     current_app,
     jsonify,
-    make_response,
     render_template,
     request,
     send_from_directory,
 )
 from flask_login import current_user
 
-from ..choices import AccessLevelChoice, BookProgressChoice, UserRoleChoice
-from ..epub.cover import read_epub_cover
-from ..images import (
-    COVER_STYLE,
-    cover_mimetype,
-    fallback_cover_svg,
-    guess_cover_mimetype_from_bytes,
-    make_thumbnail,
-)
-from ..matching import DEFAULT_MATCH_THRESHOLD, rank_matches
-from ..models import Book, Bookmark, Tag, _utcnow, book_tags, db
-from ..utils import book_progress, display_author
-from ._helpers import (
-    chapter_sizes,
-    commit_or_rollback,
-    cover_url,
+from ..access import (
     get_accessible_book_or_404,
     get_book_or_404,
+    get_readable_book,
     json_admin_required,
     json_login_required,
-    user_can_access_book,
+    visible_books,
 )
+from ..choices import BookProgressChoice
+from ..epub.cover import read_epub_cover
+from ..extensions import cache
+from ..images import COVER_STYLE, fallback_cover_svg, image_mimetype
+from ..matching import DEFAULT_MATCH_THRESHOLD, rank_matches
+from ..models import (
+    Book,
+    Bookmark,
+    Tag,
+    _utcnow,
+    book_tags,
+    commit_or_rollback,
+    db,
+)
+from ..thumbnails import cached_thumbnail
+from ..utils import book_progress, display_author
+from ._helpers import book_card, chapter_sizes, versioned_response
 
 index_blueprint = Blueprint("index_routes", __name__)
 
@@ -97,13 +99,7 @@ def _filtered_book_query(filters=None, view=VIEW_ALL):
     title, author, or one of your tags. filters["tag"] is one of your tags
     exactly, in any case. filters["read_from"] and ["read_to"] are the dates you
     last read it, in filters["tz"] or else UTC. Signed out, only "q" applies."""
-    query = Book.query.filter(Book.deleted_at.is_(None))
-
-    if (
-        not current_user.is_authenticated
-        or current_user.role == UserRoleChoice.STANDARD
-    ):
-        query = query.filter(Book.access_level == AccessLevelChoice.STANDARD.value)
+    query = visible_books()
 
     if current_user.is_authenticated:
         query = query.outerjoin(
@@ -176,11 +172,7 @@ def get_covers(offset=0, limit=BOOKS_PER_LOAD, filters=None, view=VIEW_ALL):
 
     return [
         {
-            "filename": book.filename,
-            "title": book.title,
-            "author": display_author(book.author),
-            "cover": cover_url(book, width=400),
-            "access_level": book.access_level,
+            **book_card(book),
             "progress": _progress(book, status, chapter, position),
             "finished": status == BookProgressChoice.FINISHED,
             "last_read": last_read.isoformat(timespec="seconds") if last_read and status else None,
@@ -291,85 +283,38 @@ def cover(filename):
     A book whose EPUB has no usable cover gets a generated typographic one.
     """
     book = get_accessible_book_or_404(filename)
-    epub_path = os.path.join(current_app.config["BOOK_DIR"], book.filename)
-    if not os.path.exists(epub_path):
+    mtime = book.mtime
+    if mtime is None:
         abort(404, description="Cover not found")
 
-    mtime = int(os.path.getmtime(epub_path))
     width = _snap_width(request.args.get("w", type=int))
     etag = f"{book.id}-{mtime}.{COVER_STYLE}-{width or 'full'}"
     if request.if_none_match.contains(etag):
         return "", 304
 
-    # Imported here (not at module top) to break a circular import:
-    # library/__init__.py -> routes -> here -> library.cache.
-    from .. import cache
-
     cache_key = f"cover:{book.id}:{mtime}.{COVER_STYLE}"
     cover_bytes = cache.get(cache_key)
     if cover_bytes is None:
         try:
-            cover_bytes = read_epub_cover(epub_path, book.cover_path)
+            cover_bytes = read_epub_cover(book.path, book.cover_path)
         except Exception as e:
             current_app.logger.info(f"No usable cover in {book.filename}: {e}")
             cover_bytes = fallback_cover_svg(book.title, display_author(book.author))
         cache.set(cache_key, cover_bytes, timeout=86400)
 
-    mimetype = (
-        guess_cover_mimetype_from_bytes(cover_bytes)
-        or cover_mimetype(book.cover_path or "")
-    )
+    mimetype = image_mimetype(cover_bytes, book.cover_path)
     if width and mimetype != "image/svg+xml":
-        thumb = _cached_thumbnail(book, mtime, width, cover_bytes)
-        if thumb is not None:
-            cover_bytes, mimetype = thumb, "image/webp"
-
-    response = make_response(cover_bytes)
-    response.headers["Content-Type"] = mimetype
-    response.headers["Cache-Control"] = "public, max-age=31536000"
-    response.set_etag(etag)
-    return response
-
-
-def _cached_thumbnail(book, mtime, width, cover_bytes):
-    """WebP thumbnail from instance/thumbs/, generating it on first request.
-    Returns None if the image can't be decoded (the caller serves the original)."""
-    thumb_dir = current_app.config["THUMB_DIR"]
-    path = os.path.join(thumb_dir, f"{book.id}-{mtime}-{width}.webp")
-    try:
-        with open(path, "rb") as f:
-            return f.read()
-    except OSError:
-        pass
-    try:
-        thumb = make_thumbnail(cover_bytes, width)
-    except Exception as e:
-        current_app.logger.warning(f"Could not thumbnail cover of {book.filename}: {e}")
-        return None
-    try:
-        os.makedirs(thumb_dir, exist_ok=True)
-        # Drop thumbnails of older versions of this book's cover.
-        for old in os.listdir(thumb_dir):
-            current = f"{book.id}-{mtime}-"
-            if old.startswith(f"{book.id}-") and not old.startswith(current):
-                os.remove(os.path.join(thumb_dir, old))
-        tmp = f"{path}.tmp"
-        with open(tmp, "wb") as f:
-            f.write(thumb)
-        os.replace(tmp, path)
-    except OSError as e:
-        current_app.logger.warning(f"Could not cache thumbnail {path}: {e}")
-    return thumb
+        try:
+            cover_bytes, mimetype = cached_thumbnail(str(book.id), mtime, width, lambda: cover_bytes), "image/webp"
+        except Exception as e:
+            current_app.logger.warning(f"Could not thumbnail cover of {book.filename}: {e}")
+    return versioned_response(cover_bytes, mimetype, etag, public=True)
 
 
 @index_blueprint.route("/download/<filename>")
 def download(filename):
     """Serve the EPUB file for download, respecting per-book access level."""
-    book = get_book_or_404(filename)
-
-    if not user_can_access_book(book):
-        return jsonify({"error": "Forbidden"}), 403
-
+    get_readable_book(filename)
     return send_from_directory(
         current_app.config["BOOK_DIR"], filename, as_attachment=True
     )
@@ -409,7 +354,7 @@ def purge_trash(retention_days=None):
         Book.deleted_at.isnot(None), Book.deleted_at < cutoff
     ).all()
     for book in expired:
-        epub_path = os.path.join(current_app.config["BOOK_DIR"], book.filename)
+        epub_path = book.path
         with commit_or_rollback():
             # Defensively clear book_tags rows: existing DBs don't have ON DELETE
             # CASCADE on the join table, so the orphan rows would be left behind.
@@ -440,14 +385,10 @@ def search_books():
     if not title and not author:
         return jsonify({"error": "title or author is required"}), 400
 
-    query = Book.query.filter(Book.deleted_at.is_(None))
-    if current_user.role == UserRoleChoice.STANDARD:
-        query = query.filter(Book.access_level == AccessLevelChoice.STANDARD.value)
-
     threshold = current_app.config.get(
         "LIBRARY_MATCH_THRESHOLD", DEFAULT_MATCH_THRESHOLD
     )
-    matches = rank_matches(title, author, query.all(), threshold)
+    matches = rank_matches(title, author, visible_books(), threshold)
     return jsonify({
         "matches": [
             {

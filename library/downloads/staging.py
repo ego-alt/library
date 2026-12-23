@@ -10,6 +10,7 @@ import shutil
 
 from flask import Blueprint, abort, jsonify, request, send_file
 
+from ..access import json_admin_required
 from ..comics import archive, names
 from ..comics import downloads as comic_downloads
 from ..comics import files as comic_files
@@ -17,7 +18,6 @@ from ..comics.models import ComicIssue, ComicSeries
 from ..comics.series import local_series
 from ..images import make_thumbnail
 from ..models import db
-from ..routes._helpers import json_admin_required
 from .models import SKIPPED
 
 staging_blueprint = Blueprint("staging", __name__)

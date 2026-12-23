@@ -38,6 +38,11 @@ def guess_cover_mimetype_from_bytes(data: bytes) -> str | None:
     return None
 
 
+def image_mimetype(data: bytes, path: str | None) -> str:
+    """A cover's type by its bytes, else by its name."""
+    return guess_cover_mimetype_from_bytes(data) or cover_mimetype(path or "")
+
+
 def make_thumbnail(image_bytes: bytes, width: int) -> bytes:
     """Downscale a raster cover to `width` px wide as WebP. Raises for formats
     Pillow can't read (e.g. SVG); callers fall back to the original bytes."""

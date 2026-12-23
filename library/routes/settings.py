@@ -5,9 +5,9 @@ looked up and written. This is their JSON API."""
 from flask import Blueprint, jsonify, request
 
 from .. import settings
+from ..access import json_admin_required
 from ..comics import providers
 from ..downloads import clients, indexers
-from ._helpers import json_admin_required
 
 settings_blueprint = Blueprint("settings", __name__)
 

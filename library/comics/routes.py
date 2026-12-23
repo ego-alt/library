@@ -10,9 +10,7 @@ from datetime import date
 from flask import (
     Blueprint,
     abort,
-    current_app,
     jsonify,
-    make_response,
     redirect,
     render_template,
     request,
@@ -22,11 +20,13 @@ from flask import (
 from flask_login import current_user, login_required
 from werkzeug.utils import secure_filename
 
+from .. import settings
+from ..access import is_admin, json_admin_required, json_login_required
 from ..downloads import clients, jobs
 from ..downloads.models import DOWNLOADED, SKIPPED, SNATCHED, WANTED, set_wanted
-from ..images import make_thumbnail
 from ..models import db
-from ..routes._helpers import is_admin, json_admin_required, json_login_required
+from ..routes._helpers import versioned_response
+from ..thumbnails import cached_thumbnail
 from . import (
     archive,
     downloads,
@@ -201,8 +201,6 @@ def _downloads_ready() -> bool:
     """Whether anything can download issues: an indexer and a client. Without
     them, what's wanted, finding and choosing releases mean nothing, so the
     series page doesn't offer them."""
-    from .. import settings
-
     return bool(settings.get("indexers")) and bool(settings.get("sabnzbd").get("url") or settings.get("qbittorrent").get("url"))
 
 
@@ -239,11 +237,7 @@ def issue_page(issue_id, page):
         data, mimetype = archive.read_page(files.abs_path(issue), page)
     except (IndexError, OSError):
         abort(404, description="No such page")
-    response = make_response(data)
-    response.headers["Content-Type"] = mimetype
-    response.headers["Cache-Control"] = "private, max-age=31536000"
-    response.set_etag(etag)
-    return response
+    return versioned_response(data, mimetype, etag)
 
 
 @comics_blueprint.get("/issue/<int:issue_id>/cover")
@@ -259,28 +253,11 @@ def issue_cover(issue_id):
     etag = f"c{issue.id}-{issue.file_size}-{width}"
     if request.if_none_match.contains(etag):
         return "", 304
-    thumb_dir = current_app.config["THUMB_DIR"]
-    path = os.path.join(thumb_dir, f"comic-{issue.id}-{issue.file_size}-{width}.webp")
     try:
-        with open(path, "rb") as f:
-            data = f.read()
-    except OSError:
-        try:
-            data = make_thumbnail(archive.first_page(files.abs_path(issue)), width)
-        except Exception:
-            abort(404, description="No cover")
-        os.makedirs(thumb_dir, exist_ok=True)
-        for old in os.listdir(thumb_dir):
-            if old.startswith(f"comic-{issue.id}-") and not old.startswith(f"comic-{issue.id}-{issue.file_size}-"):
-                os.remove(os.path.join(thumb_dir, old))
-        with open(path + ".tmp", "wb") as f:
-            f.write(data)
-        os.replace(path + ".tmp", path)
-    response = make_response(data)
-    response.headers["Content-Type"] = "image/webp"
-    response.headers["Cache-Control"] = "private, max-age=31536000"
-    response.set_etag(etag)
-    return response
+        data = cached_thumbnail(f"comic-{issue.id}", issue.file_size, width, lambda: archive.first_page(files.abs_path(issue)))
+    except Exception:
+        abort(404, description="No cover")
+    return versioned_response(data, "image/webp", etag)
 
 
 @comics_blueprint.get("/issue/<int:issue_id>/download")

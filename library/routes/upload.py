@@ -8,22 +8,14 @@ from ebooklib import epub
 from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user
 
+from ..access import json_login_required, visible_books
 from ..books.files import generate_filename, has_toc
 from ..books.titles import same_author, same_title
 from ..epub.cover import get_epub_cover_path, read_epub_cover
 from ..epub.package import extract_metadata
 from ..images import cover_mimetype, fallback_cover_svg, guess_cover_mimetype_from_bytes
-from ..models import Book, db
-from ..utils import display_author
-from ._helpers import (
-    attach_tag,
-    clean_tag_names,
-    commit_or_rollback,
-    cover_url,
-    get_or_create_tag,
-    json_login_required,
-    user_can_access_book,
-)
+from ..models import Book, commit_or_rollback, db
+from ._helpers import attach_tag, book_card, clean_tag_names, get_or_create_tag
 
 upload_blueprint = Blueprint("upload_routes", __name__)
 
@@ -65,8 +57,8 @@ def _already_have(title: str, author: str) -> bool:
     """Whether the library already has this book, so the review panel can say
     so before a second copy goes in."""
     return any(
-        same_title(book.title, title) and same_author(book.author, author) and user_can_access_book(book)
-        for book in Book.query.filter(Book.deleted_at.is_(None))
+        same_title(book.title, title) and same_author(book.author, author)
+        for book in visible_books()
     )
 
 
@@ -192,13 +184,4 @@ def upload_book_metadata():
             {"error": "Couldn't add the book to the library. Try again."}
         ), 500
 
-    return jsonify({
-        "message": "Book added",
-        "book": {
-            "filename": book.filename,
-            "title": book.title,
-            "author": display_author(book.author),
-            "cover": cover_url(book, width=400),
-            "access_level": book.access_level,
-        },
-    })
+    return jsonify({"message": "Book added", "book": book_card(book)})

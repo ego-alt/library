@@ -2,7 +2,6 @@ import itertools
 import json
 import logging
 import mimetypes
-import os
 import zipfile
 
 import llm_caller
@@ -12,7 +11,6 @@ from flask import (
     abort,
     current_app,
     jsonify,
-    make_response,
     render_template,
     request,
     stream_with_context,
@@ -20,20 +18,22 @@ from flask import (
 )
 from flask_login import current_user
 
+from ..access import (
+    get_accessible_book_or_404,
+    get_readable_book,
+    json_login_required,
+)
 from ..epub.chapters import process_chapter_content
 from ..epub.structure import get_epub_structure
-from ..models import Bookmark, BookProgressChoice, _utcnow, db
-from ..utils import display_author, rotate_list
-from ._helpers import (
-    book_css,
-    book_mtime,
-    book_status,
+from ..models import (
+    Bookmark,
+    BookProgressChoice,
+    _utcnow,
     commit_or_rollback,
-    get_accessible_book_or_404,
-    get_book_or_404,
-    json_login_required,
-    user_can_access_book,
+    db,
 )
+from ..utils import display_author, rotate_list
+from ._helpers import book_css, book_status, versioned_response
 
 read_blueprint = Blueprint("read_routes", __name__)
 
@@ -44,15 +44,13 @@ STARTED_POSITION = 0.02
 @read_blueprint.route("/read/<filename>")
 def read_book(filename):
     """Render the in-browser epub reader."""
-    book = get_book_or_404(filename)
-    if not user_can_access_book(book):
-        abort(403, description="Forbidden")
+    book = get_readable_book(filename)
     # So the reader doesn't offer to mark a finished book finished again.
     finished = current_user.is_authenticated and book_status(book.id, current_user.id) == BookProgressChoice.FINISHED.value
     # The version keys the browser's offline copy of the book, so it changes
     # whenever the EPUB is rewritten.
     return render_template(
-        "reader.html", book=book, book_version=book_mtime(book) or 0, finished=finished,
+        "reader.html", book=book, book_version=book.mtime or 0, finished=finished,
         ask=llm_caller.enabled(),
     )
 
@@ -60,17 +58,13 @@ def read_book(filename):
 @read_blueprint.route("/load_book/<filename>")
 def load_book(filename):
     """Load the book and return the book data as a stream."""
-    book = get_book_or_404(filename)
-    if not user_can_access_book(book):
-        abort(403, description="Forbidden")
+    book = get_readable_book(filename)
     bookmark = None
 
     # Opening a book doesn't mark it as started; reading past the opening
     # does (see bookmark()). Just note when it was last opened.
     if current_user.is_authenticated:
-        bookmark = Bookmark.query.filter_by(
-            user_id=current_user.id, book_id=book.id
-        ).first()
+        bookmark = Bookmark.find(book.id, current_user.id)
         if bookmark:
             bookmark.last_read = _utcnow()
             db.session.commit()
@@ -83,8 +77,7 @@ def load_book(filename):
         return Response(
             stream_with_context(
                 stream_book_content(
-                    epub_dir=current_app.config["BOOK_DIR"],
-                    epub_path=filename,
+                    epub_path=book.path,
                     book_title=book.title,
                     book_author=display_author(book.author),
                     start_chapter=bookmark.chapter_index if bookmark else 0,
@@ -101,7 +94,6 @@ def load_book(filename):
 
 
 def stream_book_content(
-    epub_dir: str,
     epub_path: str,
     book_title: str,
     book_author: str,
@@ -112,8 +104,7 @@ def stream_book_content(
 ):
     """Stream book content as newline-delimited JSON."""
     try:
-        full_path = os.path.join(epub_dir, epub_path)
-        structure = get_epub_structure(full_path)
+        structure = get_epub_structure(epub_path)
 
         yield (
             json.dumps(
@@ -145,7 +136,7 @@ def stream_book_content(
         for i, chapter in enumerate(chapters):
             index = (i + start_chapter) % len(structure["chapters"])
             chapter_content = process_chapter_content(
-                full_path, chapter["path"], structure["images"], asset_url_prefix
+                epub_path, chapter["path"], structure["images"], asset_url_prefix
             )
 
             yield (
@@ -172,30 +163,22 @@ def stream_book_content(
 @read_blueprint.route("/book_asset/<filename>/<path:asset_path>")
 def book_asset(filename, asset_path):
     """Serve a file (image, font, etc) from inside an EPUB with long-lived caching."""
-    book = get_book_or_404(filename)
-    if not user_can_access_book(book):
-        abort(403, description="Forbidden")
-    epub_path = os.path.join(current_app.config["BOOK_DIR"], book.filename)
-    if not os.path.exists(epub_path):
+    book = get_readable_book(filename)
+    if book.mtime is None:
         abort(404, description="Book file not found")
 
-    mtime = int(os.path.getmtime(epub_path))
-    etag = f"{book.id}-{mtime}-{asset_path}"
+    etag = f"{book.id}-{book.mtime}-{asset_path}"
     if request.if_none_match.contains(etag):
         return "", 304
 
     try:
-        with zipfile.ZipFile(epub_path) as z:
+        with zipfile.ZipFile(book.path) as z:
             asset_bytes = z.read(asset_path)
     except KeyError:
         abort(404, description="Asset not found")
 
-    response = make_response(asset_bytes)
-    mime_type, _ = mimetypes.guess_type(asset_path)
-    response.headers["Content-Type"] = mime_type or "application/octet-stream"
-    response.headers["Cache-Control"] = "public, max-age=31536000"
-    response.set_etag(etag)
-    return response
+    mimetype, _ = mimetypes.guess_type(asset_path)
+    return versioned_response(asset_bytes, mimetype or "application/octet-stream", etag, public=True)
 
 
 @read_blueprint.route("/bookmark/<filename>", methods=["GET", "POST"])
@@ -209,12 +192,7 @@ def bookmark(filename):
     if request.method == "POST":
         data = request.get_json()
         with commit_or_rollback():
-            bookmark = Bookmark.query.filter_by(
-                user_id=current_user.id, book_id=book.id
-            ).first()
-            if not bookmark:
-                bookmark = Bookmark(user_id=current_user.id, book_id=book.id)
-                db.session.add(bookmark)
+            bookmark = Bookmark.find_or_add(book.id, current_user.id)
             bookmark.chapter_index = data.get("chapter_index", 0)
             bookmark.position = data.get("position", 0)
             # A book counts as started once you've read past where it opens,
@@ -227,10 +205,7 @@ def bookmark(filename):
         return jsonify({"message": "Bookmark updated successfully"})
 
     # GET request - retrieve bookmark
-    bookmark = Bookmark.query.filter_by(
-        user_id=current_user.id, book_id=book.id
-    ).first()
-
+    bookmark = Bookmark.find(book.id, current_user.id)
     if not bookmark:
         return jsonify({"chapter_index": 0, "position": 0})
 
@@ -245,12 +220,7 @@ def tag_finished(filename):
     """Tag the book as finished."""
     book = get_accessible_book_or_404(filename)
 
-    bookmark = Bookmark.query.filter_by(
-        user_id=current_user.id, book_id=book.id
-    ).first()
-    if not bookmark:
-        bookmark = Bookmark(user_id=current_user.id, book_id=book.id)
-        db.session.add(bookmark)
+    bookmark = Bookmark.find_or_add(book.id, current_user.id)
     bookmark.status = BookProgressChoice.FINISHED
     logging.info(
         f"Setting status to FINISHED for book {book.id} and user {current_user.id}"

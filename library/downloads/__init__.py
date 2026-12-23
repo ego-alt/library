@@ -3,12 +3,12 @@ background worker for both kinds (see pipeline.py), and the Downloads page."""
 
 
 def init_downloads(app) -> None:
+    from ..access import is_admin
     from ..books import getting as book_getting
     from ..books import (
         models as book_models,  # noqa: F401  (tables known to migrations)
     )
     from ..comics import downloads as comic_downloads
-    from ..routes._helpers import is_admin
     from . import jobs, models, pipeline  # noqa: F401
     from .routes import downloads_blueprint, waiting_count
     from .staging import staging_blueprint

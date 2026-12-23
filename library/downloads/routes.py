@@ -22,6 +22,7 @@ from flask import (
 from flask_login import current_user, login_required
 
 from .. import settings
+from ..access import is_admin, json_admin_required
 from ..books import getting as book_downloads
 from ..books import openlibrary
 from ..books import requests as book_requests
@@ -30,8 +31,8 @@ from ..comics import downloads as comic_downloads
 from ..comics import files as comic_files
 from ..comics import providers
 from ..comics.models import ComicIssue, ComicSeries
+from ..extensions import cache
 from ..models import _utcnow, db
-from ..routes._helpers import is_admin, json_admin_required
 from . import clients, indexers, jobs, pipeline
 from .models import (
     DL_ACTIVE,
@@ -280,8 +281,6 @@ def wanted_releases(kind, item_id):
     if not settings.get("indexers"):
         return jsonify({"error": "Add an indexer in Settings first."}), 400
     releases, errors = pipeline.find_releases(kind, item)
-    from .. import cache
-
     token = secrets.token_urlsafe(12)
     cache.set(f"releases:{token}", {"kind": kind, "item_id": item.id, "releases": [vars(r) for r in releases]}, timeout=1800)
     return jsonify({"token": token, "releases": [r.public() for r in releases], "errors": errors})
@@ -292,8 +291,6 @@ def wanted_releases(kind, item_id):
 def grab_wanted(kind, item_id):
     item = _wanted_item(kind, item_id)
     data = request.get_json(silent=True) or {}
-    from .. import cache
-
     saved = cache.get(f"releases:{data.get('token')}")
     if not saved or saved["kind"] != kind or saved["item_id"] != item.id:
         return jsonify({"error": "These results have expired. Search again."}), 410

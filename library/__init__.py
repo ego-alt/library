@@ -2,7 +2,6 @@ import logging
 import os
 
 from flask import Flask, jsonify, render_template, request, url_for
-from flask_caching import Cache
 from flask_compress import Compress
 from flask_login import LoginManager
 from flask_migrate import Migrate
@@ -14,6 +13,7 @@ from .comics import init_comics
 from .commands import init_commands
 from .config import DATA_DIR, Config
 from .downloads import init_downloads
+from .extensions import cache
 from .models import db
 from .proxy_auth import load_user_from_proxy_header
 from .routes import (
@@ -28,8 +28,6 @@ from .routes import (
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
-
-cache = Cache()
 
 
 def create_app(config_overrides: dict | None = None):
