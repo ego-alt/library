@@ -25,12 +25,11 @@ from .. import settings
 from ..books import getting as books
 from ..books import openlibrary
 from ..books.models import BookRequest
-from ..books.titles import author_surname
 from ..comics import downloads as comic_downloads
 from ..comics import files as comic_files
 from ..comics import providers
 from ..comics.models import ComicIssue, ComicSeries
-from ..models import Book, _utcnow, db
+from ..models import _utcnow, db
 from ..routes._helpers import is_admin, json_admin_required
 from . import clients, indexers, jobs, pipeline
 from .models import (
@@ -141,19 +140,9 @@ def get_search_books():
         found = openlibrary.search(query)
     except openlibrary.OpenLibraryError as e:
         return jsonify({"results": [], "error": str(e)})
-    requested = {r.ol_key: r for r in BookRequest.query.filter(BookRequest.ol_key.in_([b["ol_key"] for b in found]))}
-    owned = {}
-    for book in Book.query.filter(Book.deleted_at.is_(None)).with_entities(Book.title, Book.author, Book.filename):
-        owned.setdefault((book.title or "").lower(), []).append((author_surname(book.author), book.filename))
-    for row in found:
-        request_row = requested.get(row["ol_key"])
-        surname = author_surname(row.get("author"))
-        match = next((filename for owner, filename in owned.get(row["title"].lower(), []) if not surname or not owner or owner == surname), None)
-        if match is None and request_row is not None and request_row.book is not None:
-            match = request_row.book.filename
-        row["status"] = "have" if match else (request_row.status if request_row else None)
-        row["request_id"] = request_row.id if request_row else None
-        row["href"] = url_for("read_routes.read_book", filename=match) if match else None
+    for row in books.mark_known(found):
+        book = row.pop("book")
+        row["href"] = url_for("read_routes.read_book", filename=book.filename) if book else None
     return jsonify({"results": found, "error": None})
 
 
