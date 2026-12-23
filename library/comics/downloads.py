@@ -70,6 +70,14 @@ def wanted_issues() -> list[ComicIssue]:
     return sorted((i for i in issues if i.released), key=lambda i: i.release_date or i.added_at.date(), reverse=True)
 
 
+def wanted_by_series() -> list[tuple[ComicSeries, list[ComicIssue]]]:
+    """Wanted issues that are out, a group per series, newest first."""
+    groups: dict[ComicSeries, list[ComicIssue]] = {}
+    for issue in wanted_issues():
+        groups.setdefault(issue.series, []).append(issue)
+    return list(groups.items())
+
+
 class ComicKind:
     name = KIND_COMIC
     fk = "issue_id"

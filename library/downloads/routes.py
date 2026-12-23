@@ -55,12 +55,26 @@ def waiting_count() -> int:
     return pipeline.active_count()
 
 
+def _iso(when) -> str | None:
+    return when.isoformat(timespec="seconds") if when else None
+
+
 def wanted_book_json(r: BookRequest) -> dict:
     return {
         "id": r.id,
         "title": r.title,
         "author": r.author,
-        "searched_at": r.searched_at.isoformat(timespec="seconds") if r.searched_at else None,
+        "searched_at": _iso(r.searched_at),
+    }
+
+
+def wanted_comic_json(series: ComicSeries, issues: list[ComicIssue]) -> dict:
+    in_order = sorted(issues, key=lambda issue: issue.sort_number)
+    return {
+        "series_id": series.id,
+        "series": series.display_name,
+        "numbers": [issue.number for issue in in_order],
+        "searched_at": _iso(max((i.searched_at for i in issues if i.searched_at), default=None)),
     }
 
 
@@ -79,7 +93,7 @@ def download_json(d: Download) -> dict:
         "progress": d.progress,
         "error": clients.plain_error(d.error),
         "created_at": d.created_at.isoformat(timespec="seconds"),
-        "updated_at": d.updated_at.isoformat(timespec="seconds") if d.updated_at else None,
+        "updated_at": _iso(d.updated_at),
         "item": {"id": item.id, "label": kind.label(item), "url": kind.link(item)} if item is not None else None,
     }
 
@@ -111,10 +125,6 @@ def settings_page():
 def downloads_page():
     if not is_admin():
         return redirect(url_for("index_routes.index"))
-    # Wanted: books, a line each; comics, a group per series; newest first.
-    groups: dict[int, dict] = {}
-    for issue in comic_downloads.wanted_issues():
-        groups.setdefault(issue.series_id, {"series": issue.series, "issues": []})["issues"].append(issue_json(issue))
     try:
         every = int(float(settings.get("search_interval_hours") or 6))
     except (TypeError, ValueError):
@@ -122,7 +132,10 @@ def downloads_page():
     return render_template(
         "downloads.html",
         wanted_books=book_downloads.kind.wanted(),
-        wanted_comics=list(groups.values()),
+        wanted_comics=[
+            {"series": series, "issues": [issue_json(issue) for issue in issues]}
+            for series, issues in comic_downloads.wanted_by_series()
+        ],
         can_search=bool(settings.get("indexers")),
         search_every=every,
     )
@@ -317,6 +330,7 @@ def activity():
         "active": [download_json(d) for d in active],
         "attention": [download_json(d) for d in attention],
         "wanted": [wanted_book_json(r) for r in wanted],
+        "wanted_comics": [wanted_comic_json(*group) for group in comic_downloads.wanted_by_series()],
         "clients": list((worker.get("clients") or {}).values()),
         "paused": not worker.get("alive") or bool(failed_jobs),
     })
