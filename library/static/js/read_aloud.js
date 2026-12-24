@@ -279,7 +279,7 @@
         };
         u.onerror = (e) => {
             if (mine !== token || e.error === 'interrupted' || e.error === 'canceled') return;
-            if (e.error === 'not-allowed') return stop();        // needs a tap first (iOS)
+            if (['not-allowed', 'synthesis-unavailable'].includes(e.error)) return stop();   // needs a tap first (iOS), or no voice at all
             if (playing) speak(index + 1);                       // a sentence it can't say: move on
         };
         synth.speak(u);
@@ -315,7 +315,9 @@
         if (currentBook && currentChapterNum < currentBook.spine_length - 1 && allChapters[currentChapterNum + 1]) {
             nextChapter();
             // Let the new chapter lay out before measuring it.
-            requestAnimationFrame(() => requestAnimationFrame(() => { buildSentences(); speak(0); }));
+            const read = () => { buildSentences(); speak(0); };
+            if (document.hidden) setTimeout(read, 100);          // no frames are drawn in the background
+            else requestAnimationFrame(() => requestAnimationFrame(read));
         } else {
             stop();
         }
@@ -543,11 +545,8 @@
             }
         });
 
-        // While reading aloud, a click on a sentence reads from it; on a touch
-        // screen a long press does, since a tap there came too easily by
-        // accident. A press that lands on empty space (margins, gaps between
-        // paragraphs) does nothing; taps do what they always do: show or hide
-        // the bars, or turn the page.
+        // While reading aloud, a tap or click on a sentence reads from it. One on
+        // empty space (margins, gaps between paragraphs) is reader.js's.
         const seek = (x, y) => {
             let node, offset;
             if (document.caretPositionFromPoint) {
@@ -569,47 +568,11 @@
             startAt(i);
             return true;
         };
-        const onText = (e) => open && !e.target.closest(CHROME_SELECTOR) && e.target.closest('#chapter-content')
+        const onText = (e) => open && !_dismissing && !e.target.closest(CHROME_SELECTOR) && e.target.closest('#chapter-content')
             && !window.getSelection().toString().trim();
-        const LONG_PRESS_MS = 400;   // before the browser's own long press (about 500ms) selects a word
-        let press = null, lastTouch = 0;
         window.addEventListener('click', (e) => {
-            if (e.timeStamp - lastTouch < 800) return;   // the click a touch sends: taps don't seek
             if (onText(e) && seek(e.clientX, e.clientY)) { e.stopPropagation(); e.preventDefault(); }
         }, true);
-        window.addEventListener('touchstart', (e) => {
-            clearTimeout(press?.timer);
-            press = null;
-            if (e.touches.length !== 1 || !onText(e)) return;
-            const {clientX: x, clientY: y} = e.touches[0];
-            press = {x, y, seeked: false};
-            press.timer = setTimeout(() => { if (press) press.seeked = seek(x, y); }, LONG_PRESS_MS);
-        }, {capture: true, passive: true});
-        window.addEventListener('touchmove', (e) => {
-            const t = e.touches[0];
-            if (press && !press.seeked && Math.hypot(t.clientX - press.x, t.clientY - press.y) > 10) {
-                clearTimeout(press.timer);
-                press = null;
-            }
-        }, {capture: true, passive: true});
-        window.addEventListener('touchend', (e) => {
-            lastTouch = e.timeStamp;
-            if (!press) return;
-            clearTimeout(press.timer);
-            const seeked = press.seeked;
-            press = null;
-            if (seeked) {
-                e.stopPropagation();   // not also the bars or a page turn
-                e.preventDefault();    // nor the click the browser would send after it
-                window.getSelection().removeAllRanges();
-            }
-        }, true);
-        window.addEventListener('touchcancel', () => { clearTimeout(press?.timer); press = null; }, true);
-        // The press that seeked shouldn't also select the word (Android) or open its menu.
-        window.addEventListener('contextmenu', (e) => { if (press?.seeked) e.preventDefault(); }, true);
-        document.addEventListener('selectionchange', () => {
-            if (press?.seeked && window.getSelection().toString()) window.getSelection().removeAllRanges();
-        });
 
         // Leaving the page stops the voice (it would carry on otherwise on some browsers).
         window.addEventListener('pagehide', () => synth.cancel());

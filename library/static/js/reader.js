@@ -1387,9 +1387,11 @@ const CHROME_SELECTOR =
     '.finish-offer, .shortcut-help, .read-aloud';
 
 // Click left third of the reader to go back a page, right third forward.
-// Middle third is a no-op so text selection still works freely.
+// Middle third is a no-op so text selection still works freely. While reading
+// aloud a click is for the voice (read_aloud.js), and only swipes and keys turn.
+const readingAloud = () => document.body.classList.contains('reading-aloud');
 document.addEventListener('click', (e) => {
-    if (!isPaginated()) return;
+    if (!isPaginated() || readingAloud()) return;
     // Don't trigger when clicking interactive chrome or the user has text
     // selected (probably trying to use the selection menu).
     if (e.target.closest(CHROME_SELECTOR)) return;
@@ -1445,9 +1447,9 @@ document.addEventListener('touchend', (e) => {
     // selected the next tap couldn't hide the bar. So the tap is cancelled and
     // its click sent here instead, for page turns and closing what's open.
     e.preventDefault();
-    e.target.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window, clientX: touch.clientX, clientY: touch.clientY}));
-    if (_dismissing) return;
-    if (isPaginated() &&
+    const click = new MouseEvent('click', {bubbles: true, cancelable: true, view: window, clientX: touch.clientX, clientY: touch.clientY});
+    if (!e.target.dispatchEvent(click) || _dismissing) return;   // cancelled: the voice went to that sentence
+    if (isPaginated() && !readingAloud() &&
         (touch.clientX < window.innerWidth * 0.35 || touch.clientX > window.innerWidth * 0.65)) return;
     if (!_barWasVisible) applyChrome(true);
 }, {passive: false});
