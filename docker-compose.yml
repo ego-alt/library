@@ -2,7 +2,7 @@ services:
   epub-library:
     build: .
     ports:
-      - "8002:8002"
+      - "8002:5001"
     volumes:
       - ${BOOK_DIR}:/mnt/backup/books
       - ./instance:/app/instance

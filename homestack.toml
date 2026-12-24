@@ -1,0 +1,13 @@
+# How the home stack runs this app (see the dashboard's docs/APPS.md).
+title = "Library"
+description = "Books and comics"
+icon = "icon.svg"
+accent = "#00bcff"
+port = 5001
+data = "/app/instance"
+folders = ["books", "comics", "downloads"]
+
+[env]
+BOOK_DIR = "/data/books"
+COMIC_DIR = "/data/comics"
+MEDIA_MARKER = ".home-stack-media"
