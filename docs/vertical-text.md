@@ -1,6 +1,6 @@
 # Vertical text (直排)
 
-Chinese and Japanese books can read top to bottom, in lines from right to left, with pages turning to the left, like a printed Traditional Chinese book. Built October 2026; this note says how it works and what's left.
+Chinese and Japanese books can read top to bottom, in lines from right to left, with pages turning to the left, like a printed Traditional Chinese book. How it works, and what's left.
 
 ## When it's offered
 
@@ -20,7 +20,7 @@ With `writing-mode: vertical-rl`, CSS columns stack downwards, so the horizontal
 
 ## Your place
 
-Where a page starts is kept as **a character offset into the chapter's text** (`firstVisibleTextOffset`), not a paragraph: in books whose chapters are one long block of lines (as Haodoo's are), a paragraph is the whole chapter. Text size, line spacing, resizing and switching direction all land back on the page holding that character. This also fixed horizontal Pages mode for those books, which used to jump back to the chapter's first page on a text-size change.
+Where a page starts is kept as **a character offset into the chapter's text** (`firstVisibleTextOffset`), not a paragraph: in books whose chapters are one long block of lines (as Haodoo's are), a paragraph is the whole chapter. Text size, line spacing, resizing and switching direction all land back on the page holding that character. Horizontal Pages mode does the same.
 
 The saved bookmark is still a fraction of the chapter's pages, as in horizontal Pages mode.
 

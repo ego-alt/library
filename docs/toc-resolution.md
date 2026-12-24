@@ -124,7 +124,7 @@ spine, not just TOC entries. They just don't appear in the sidebar.
 
 ## What we explicitly don't do
 
-**Spine-walking with content-based chapter detection.** The plan was: walk
+**Spine-walking with content-based chapter detection.** That would walk
 every spine item, filter front matter (titlepage/copyright by filename,
 files with body text under ~150 chars), and use `get_chapter_title()` to
 title each survivor.
