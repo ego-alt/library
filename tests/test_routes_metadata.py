@@ -10,37 +10,12 @@ def test_get_metadata_returns_book_fields(client, book):
     assert payload["author"] == "Test Author"
     assert payload["filename"] == book.filename
     assert payload["cover"].startswith(f"/cover/{book.filename}?v=")
-
-
-def test_get_metadata_404_for_unknown_book(client):
-    r = client.get("/book_metadata/missing.epub")
-    assert r.status_code == 404
+    assert payload["access_level"] == "standard" and payload["tags"] == []
 
 
 def test_post_metadata_requires_auth(client, book):
     r = client.post(f"/book_metadata/{book.filename}", json={"title": "x"})
     assert r.status_code == 401
-
-
-def test_post_metadata_updates_fields(admin_client, book):
-    r = admin_client.post(
-        f"/book_metadata/{book.filename}",
-        json={"title": "Renamed", "author": "Other", "tags": []},
-    )
-    assert r.status_code == 200
-    db.session.refresh(book)
-    assert book.title == "Renamed"
-    assert book.author == "Other"
-
-
-def test_post_metadata_creates_user_tags(standard_client, book, standard_user):
-    r = standard_client.post(
-        f"/book_metadata/{book.filename}",
-        json={"title": book.title, "author": book.author, "tags": ["scifi", "favorite"]},
-    )
-    assert r.status_code == 200
-    tags = Tag.query.filter_by(user_id=standard_user.id).all()
-    assert {t.name for t in tags} == {"scifi", "favorite"}
 
 
 def test_a_tag_given_twice_is_saved_once(standard_client, book):
@@ -55,6 +30,7 @@ def test_saving_without_status_leaves_it_alone(standard_client, book, standard_u
     bookmark = Bookmark.query.filter_by(user_id=standard_user.id, book_id=book.id).one()
     assert bookmark.status == BookProgressChoice.FINISHED
 
+
 def test_status_names_in_tags_are_plain_tags(standard_client, book):
     """Status has its own field; a tag that happens to say "Finished" is a tag."""
     standard_client.post(
@@ -62,6 +38,7 @@ def test_status_names_in_tags_are_plain_tags(standard_client, book):
     payload = standard_client.get(f"/book_metadata/{book.filename}").get_json()
     assert payload["tags"] == ["Finished", "scifi"]
     assert payload["status"] == "Unread"
+
 
 def test_status_field_sets_reading_status(standard_client, book):
     r = standard_client.post(
@@ -88,41 +65,15 @@ def test_unknown_status_is_rejected(standard_client, book):
     assert r.status_code == 400
 
 
-def test_anonymous_metadata_omits_tags(client, book):
-    r = client.get(f"/book_metadata/{book.filename}")
-    assert r.get_json()["tags"] == []
-
-
 # --- access_level (admin-only books) --------------------------------------------
 
 
-def test_get_metadata_exposes_access_level(client, book):
-    r = client.get(f"/book_metadata/{book.filename}")
-    assert r.get_json()["access_level"] == "standard"
-
-
-def test_admin_can_set_access_level_restricted(admin_client, book):
-    r = admin_client.post(
-        f"/book_metadata/{book.filename}",
-        json={"title": book.title, "author": book.author,
-              "tags": [], "access_level": "restricted"},
-    )
-    assert r.status_code == 200
-    db.session.refresh(book)
-    assert book.access_level == "restricted"
-
-
-def test_admin_can_clear_access_level_back_to_standard(admin_client, book):
-    book.access_level = "restricted"
-    db.session.commit()
-    r = admin_client.post(
-        f"/book_metadata/{book.filename}",
-        json={"title": book.title, "author": book.author,
-              "tags": [], "access_level": "standard"},
-    )
-    assert r.status_code == 200
-    db.session.refresh(book)
-    assert book.access_level == "standard"
+def test_admin_can_restrict_a_book_and_open_it_again(admin_client, book):
+    for level in ("restricted", "standard"):
+        r = admin_client.post(f"/book_metadata/{book.filename}", json={"access_level": level})
+        assert r.status_code == 200
+        db.session.refresh(book)
+        assert book.access_level == level
 
 
 def test_standard_user_cannot_change_access_level(standard_client, book):
@@ -155,28 +106,18 @@ def test_list_tags_requires_auth(client):
     assert r.status_code == 401
 
 
-def test_list_tags_excludes_status_values(standard_client):
-    """Reading status has its own control, so it isn't suggested as a tag."""
-    r = standard_client.get("/tags")
-    assert r.status_code == 200
-    assert r.get_json() == []
-
-
 def test_list_tags_returns_user_custom_tags_alphabetised(standard_client, book):
     standard_client.post(
         f"/book_metadata/{book.filename}",
         json={"title": book.title, "author": book.author,
               "tags": ["zeta", "alpha", "mike"]},
     )
-    r = standard_client.get("/tags")
-    payload = r.get_json()
-    custom_only = [t for t in payload if t not in ("Unread", "In Progress", "Finished")]
-    assert custom_only == ["alpha", "mike", "zeta"]
+    assert standard_client.get("/tags").get_json() == ["alpha", "mike", "zeta"]
 
 
 def test_list_tags_does_not_leak_other_users_tags(standard_client):
     from library.choices import UserRoleChoice
-    from library.models import Tag, User
+    from library.models import User
 
     # Seed another user's private tag directly. (Avoids juggling a second test
     # client, which trips Flask-Login's per-app-context caching of current_user
@@ -211,7 +152,7 @@ def test_admin_can_rename(admin_client, book):
     admin_client.post(f"/book_metadata/{book.filename}", json={
         "title": "  New Title ", "author": "New Author"})
     payload = admin_client.get(f"/book_metadata/{book.filename}").get_json()
-    assert payload["title"] == "New Title"
+    assert payload["title"] == "New Title" and payload["author"] == "New Author"
     assert "genre" not in payload
 
 

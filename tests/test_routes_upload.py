@@ -1,6 +1,8 @@
 import io
 import os
 
+import pytest
+
 from library.books.files import generate_filename
 from library.models import Book, db
 from tests._epub_builder import build_epub3
@@ -8,8 +10,13 @@ from tests._epub_builder import build_epub3
 # --- generate_filename ----------------------------------------------------------
 
 
-def test_generate_filename_slugifies_and_concats(tmp_path):
-    assert generate_filename("Foo Bar", "Jane Doe", str(tmp_path)) == "Foo_Bar__Jane_Doe.epub"
+@pytest.mark.parametrize("title, author, name", [
+    ("Foo Bar", "Jane Doe", "Foo_Bar__Jane_Doe.epub"),
+    ("../etc/passwd", "x/y", "etcpasswd__xy.epub"),
+    ("", "", "untitled__untitled.epub"),
+])
+def test_generate_filename(tmp_path, title, author, name):
+    assert generate_filename(title, author, str(tmp_path)) == name
 
 
 def test_generate_filename_avoids_disk_collisions(tmp_path):
@@ -17,14 +24,6 @@ def test_generate_filename_avoids_disk_collisions(tmp_path):
     assert generate_filename("Foo", "Bar", str(tmp_path)) == "Foo__Bar_2.epub"
     (tmp_path / "Foo__Bar_2.epub").write_bytes(b"")
     assert generate_filename("Foo", "Bar", str(tmp_path)) == "Foo__Bar_3.epub"
-
-
-def test_generate_filename_strips_unsafe_chars(tmp_path):
-    assert generate_filename("../etc/passwd", "x/y", str(tmp_path)) == "etcpasswd__xy.epub"
-
-
-def test_generate_filename_handles_empty_input(tmp_path):
-    assert generate_filename("", "", str(tmp_path)) == "untitled__untitled.epub"
 
 
 # --- /upload_book ---------------------------------------------------------------

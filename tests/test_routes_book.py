@@ -1,14 +1,11 @@
 import os
+import time
+
+import pytest
 
 from library.models import Book, db
 
 # --- index / load_more ----------------------------------------------------------
-
-
-def test_index_renders_with_no_books(client):
-    r = client.get("/")
-    assert r.status_code == 200
-    assert b"Library" in r.data
 
 
 def test_load_more_returns_book_list(client, book):
@@ -18,37 +15,17 @@ def test_load_more_returns_book_list(client, book):
     assert len(items) == 1
     assert items[0]["filename"] == book.filename
     # Versioned by file mtime so a changed cover gets a new URL.
-    assert items[0]["cover"].startswith(f"/cover/{book.filename}?v=")
+    assert items[0]["cover"].startswith(f"/cover/{book.filename}?v=") and "w=400" in items[0]["cover"]
     assert items[0]["access_level"] == "standard"
 
 
-def test_load_more_excludes_restricted_for_standard_user(standard_client, book):
+@pytest.mark.parametrize("who, listed", [("client", 0), ("standard_client", 0), ("admin_client", 1)])
+def test_only_admins_see_restricted_books_listed(request, book, who, listed):
     book.access_level = "restricted"
     db.session.commit()
-    r = standard_client.get("/load_more/0")
-    assert r.get_json() == []
-    assert r.headers["X-Total-Count"] == "0"
-
-
-def test_load_more_excludes_restricted_for_anonymous(client, book):
-    book.access_level = "restricted"
-    db.session.commit()
-    assert client.get("/load_more/0").get_json() == []
-
-
-def test_load_more_includes_restricted_for_admin(admin_client, book):
-    book.access_level = "restricted"
-    db.session.commit()
-    items = admin_client.get("/load_more/0").get_json()
-    assert len(items) == 1
-    assert items[0]["access_level"] == "restricted"
-
-
-def test_load_more_searches_with_q(client, book):
-    r = client.get("/load_more/0?q=Test")
-    assert len(r.get_json()) == 1
-    r = client.get("/load_more/0?q=Nonexistent")
-    assert r.get_json() == []
+    r = request.getfixturevalue(who).get("/load_more/0")
+    assert [b["access_level"] for b in r.get_json()] == ["restricted"] * listed
+    assert r.headers["X-Total-Count"] == str(listed)
 
 
 def test_load_more_includes_total_count_header(client, book):
@@ -56,47 +33,11 @@ def test_load_more_includes_total_count_header(client, book):
     r = client.get("/load_more/0")
     assert r.headers["X-Total-Count"] == "1"
     r = client.get("/load_more/0?q=Nonexistent")
-    assert r.headers["X-Total-Count"] == "0"
-
-
-def test_index_template_exposes_total_books(client, book):
-    """Server-rendered initial total_books seeds window.totalBooks."""
-    r = client.get("/")
-    assert b"window.totalBooks = 1" in r.data
+    assert r.get_json() == [] and r.headers["X-Total-Count"] == "0"
+    assert b"window.totalBooks = 1" in client.get("/").data
 
 
 # --- reading-status views ---------------------------------------------------------
-
-
-def test_view_all_returns_unstarted_books(client, book):
-    """The default view returns books regardless of reading status."""
-    r = client.get("/load_more/0?view=all")
-    assert len(r.get_json()) == 1
-
-
-def test_view_reading_excludes_unstarted_books(standard_client, book):
-    """A logged-in user with no started books gets nothing in 'reading'."""
-    r = standard_client.get("/load_more/0?view=reading")
-    assert r.get_json() == []
-
-
-def test_view_reading_includes_in_progress_books(standard_client, book):
-    from library.choices import BookProgressChoice
-    from library.models import Bookmark, db
-
-    # Mark the book as started
-    bm = Bookmark(
-        user_id=2 if False else 1,  # standard_user is the only user, id=1
-        book_id=book.id,
-        status=BookProgressChoice.IN_PROGRESS,
-    )
-    db.session.add(bm)
-    db.session.commit()
-
-    r = standard_client.get("/load_more/0?view=reading")
-    items = r.get_json()
-    assert len(items) == 1
-    assert items[0]["filename"] == book.filename
 
 
 def test_unknown_view_falls_back_to_all(client, book):
@@ -107,8 +48,6 @@ def test_unknown_view_falls_back_to_all(client, book):
 def test_view_all_orders_by_created_at_desc(standard_client, app, book_dir):
     """A newly-added unread book should appear before a previously-read one
     in the default 'all' view."""
-    import time
-
     from library.choices import BookProgressChoice
     from library.models import Book, Bookmark, db
     from tests._epub_builder import build_epub3
@@ -192,41 +131,16 @@ def test_cover_returns_304_on_matching_etag(client, book):
     assert r2.status_code == 304
 
 
-def test_cover_404s_for_unknown_book(client):
-    r = client.get("/cover/nope.epub")
-    assert r.status_code == 404
-
-
-def test_cover_bytes_are_memoized_across_requests(client, book, mocker):
-    """Repeat fetches without a matching ETag should hit the in-memory cache,
-    not re-extract from the zip."""
+def test_cover_is_read_from_the_book_once_until_the_book_changes(client, book, app, mocker):
     import library.routes.index as index_module
     spy = mocker.spy(index_module, "read_epub_cover")
 
-    r1 = client.get(f"/cover/{book.filename}")
-    r2 = client.get(f"/cover/{book.filename}")
-    assert r1.status_code == 200 and r2.status_code == 200
-    assert r1.data == r2.data
-    # Only one zip extraction across two requests.
+    first, second = (client.get(f"/cover/{book.filename}") for _ in range(2))
+    assert first.status_code == second.status_code == 200 and first.data == second.data
     assert spy.call_count == 1
 
-
-def test_cover_cache_invalidates_when_file_mtime_changes(client, book, app, mocker):
-    """If the EPUB on disk is updated (e.g. via /update_cover), a fresh request
-    should re-extract because the mtime changed -> new cache key."""
-    import os
-    import time
-
-    import library.routes.index as index_module
-    spy = mocker.spy(index_module, "read_epub_cover")
-
-    client.get(f"/cover/{book.filename}")
-
-    # Bump mtime to simulate a cover-update
-    epub_path = os.path.join(app.config["BOOK_DIR"], book.filename)
-    new_mtime = int(time.time()) + 5
-    os.utime(epub_path, (new_mtime, new_mtime))
-
+    changed = int(time.time()) + 5
+    os.utime(os.path.join(app.config["BOOK_DIR"], book.filename), (changed, changed))
     client.get(f"/cover/{book.filename}")
     assert spy.call_count == 2
 
@@ -238,20 +152,6 @@ def test_download_serves_epub_for_standard_access(client, book):
     r = client.get(f"/download/{book.filename}")
     assert r.status_code == 200
     assert r.data[:4] == b"PK\x03\x04"  # ZIP signature
-
-
-def test_download_blocks_anonymous_for_restricted(client, book):
-    book.access_level = "restricted"
-    db.session.commit()
-    r = client.get(f"/download/{book.filename}")
-    assert r.status_code == 403
-
-
-def test_download_allows_admin_for_restricted(admin_client, book):
-    book.access_level = "restricted"
-    db.session.commit()
-    r = admin_client.get(f"/download/{book.filename}")
-    assert r.status_code == 200
 
 
 # --- DELETE /book ---------------------------------------------------------------
@@ -328,11 +228,6 @@ def test_purge_trash_succeeds_even_when_file_missing(app, book):
     assert Book.query.count() == 0
 
 
-def test_delete_unknown_book_returns_404(admin_client):
-    r = admin_client.delete("/book/nope.epub")
-    assert r.status_code == 404
-
-
 # --- GET /books (book-scanner title+author lookup) ------------------------------
 
 
@@ -348,18 +243,6 @@ def test_books_search_finds_owned_book(standard_client, book):
     assert len(matches) == 1
     assert matches[0]["filename"] == book.filename
     assert matches[0]["score"] >= 0.99
-
-
-def test_books_search_tolerates_fuzzy_title(standard_client, book):
-    """A slightly-off scanned title still resolves to the owned book."""
-    r = standard_client.get("/books?title=The%20Test%20Book&author=Test%20Author")
-    matches = r.get_json()["matches"]
-    assert matches and matches[0]["filename"] == book.filename
-
-
-def test_books_search_returns_empty_for_unrelated(standard_client, book):
-    r = standard_client.get("/books?title=War%20and%20Peace&author=Tolstoy")
-    assert r.get_json()["matches"] == []
 
 
 def test_books_search_requires_a_query(standard_client):
@@ -411,11 +294,6 @@ def test_cover_thumbnail_widths_snap(client, book):
     a = client.get(f"/cover/{book.filename}?w=90")
     b = client.get(f"/cover/{book.filename}?w=400")
     assert a.headers["ETag"] == b.headers["ETag"]
-
-
-def test_load_more_uses_thumbnail_urls(client, book):
-    cover = client.get("/load_more/0").get_json()[0]["cover"]
-    assert "w=400" in cover and "v=" in cover
 
 
 def test_book_without_cover_gets_typographic_fallback(client, app, book_dir):

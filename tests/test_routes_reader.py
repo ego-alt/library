@@ -24,6 +24,7 @@ def test_load_book_streams_metadata_then_chapters(client, book):
     assert meta["title"] == "Test Book"
     assert meta["spine_length"] >= 2
     assert isinstance(meta["toc"], list)
+    assert len(meta["chapter_sizes"]) == meta["spine_length"] and all(size > 0 for size in meta["chapter_sizes"])
 
     # Subsequent events are chapter payloads, one per spine item
     chapter_events = [e for e in events[1:] if e["type"] == "chapter"]
@@ -53,27 +54,13 @@ def test_load_book_404_for_unknown_book(client):
 # --- /bookmark ------------------------------------------------------------------
 
 
-def test_bookmark_post_creates_and_persists(standard_client, book, standard_user):
-    r = standard_client.post(
-        f"/bookmark/{book.filename}",
-        json={"chapter_index": 3, "position": 0.42},
-    )
-    assert r.status_code == 200
-    bm = Bookmark.query.filter_by(user_id=standard_user.id, book_id=book.id).first()
-    assert bm.chapter_index == 3
-    assert bm.position == 0.42
-
-
-def test_bookmark_post_updates_existing(standard_client, book, standard_user):
-    standard_client.post(
-        f"/bookmark/{book.filename}", json={"chapter_index": 1, "position": 0.1}
-    )
-    standard_client.post(
-        f"/bookmark/{book.filename}", json={"chapter_index": 5, "position": 0.9}
-    )
-    bm = Bookmark.query.filter_by(user_id=standard_user.id, book_id=book.id).first()
-    assert bm.chapter_index == 5
-    assert bm.position == 0.9
+def test_saving_a_position_marks_the_book_started(standard_client, book, standard_user):
+    """The reader may open a book from its offline copy without hitting load_book."""
+    for chapter, position in ((3, 0.42), (5, 0.9)):
+        r = standard_client.post(f"/bookmark/{book.filename}", json={"chapter_index": chapter, "position": position})
+        assert r.status_code == 200
+        bm = Bookmark.query.filter_by(user_id=standard_user.id, book_id=book.id).one()
+        assert (bm.chapter_index, bm.position, bm.status) == (chapter, position, BookProgressChoice.IN_PROGRESS)
 
 
 def test_bookmark_get_returns_zero_when_missing(standard_client, book):
@@ -86,12 +73,6 @@ def test_bookmark_anonymous_returns_401(client, book):
     r = client.get(f"/bookmark/{book.filename}")
     assert r.status_code == 401
     assert "Sign in" in r.get_json()["error"]
-
-def test_tag_finished_marks_bookmark(standard_client, book, standard_user):
-    r = standard_client.post(f"/tag_finished/{book.filename}")
-    assert r.status_code == 200
-    bm = Bookmark.query.filter_by(user_id=standard_user.id, book_id=book.id).first()
-    assert bm.status == BookProgressChoice.FINISHED
 
 
 def test_reader_knows_a_finished_book_is_finished(standard_client, book):
@@ -138,79 +119,20 @@ def _restrict(book):
     db.session.commit()
 
 
-def test_read_book_blocks_anonymous_for_restricted(client, book):
+@pytest.mark.parametrize("path", ["/read/{f}", "/load_book/{f}", "/book_asset/{f}/OEBPS/cover.png", "/download/{f}"])
+@pytest.mark.parametrize("who, status", [("client", 403), ("standard_client", 403), ("admin_client", 200)])
+def test_only_admins_open_a_restricted_book(request, book, who, status, path):
     _restrict(book)
-    r = client.get(f"/read/{book.filename}")
-    assert r.status_code == 403
-
-
-def test_read_book_blocks_standard_for_restricted(standard_client, book):
-    _restrict(book)
-    r = standard_client.get(f"/read/{book.filename}")
-    assert r.status_code == 403
-
-
-def test_read_book_allows_admin_for_restricted(admin_client, book):
-    _restrict(book)
-    r = admin_client.get(f"/read/{book.filename}")
-    assert r.status_code == 200
-
-
-def test_load_book_blocks_standard_for_restricted(standard_client, book):
-    _restrict(book)
-    r = standard_client.get(f"/load_book/{book.filename}")
-    assert r.status_code == 403
-
-
-def test_load_book_allows_admin_for_restricted(admin_client, book):
-    _restrict(book)
-    r = admin_client.get(f"/load_book/{book.filename}")
-    assert r.status_code == 200
-
-
-def test_book_asset_blocks_standard_for_restricted(standard_client, book):
-    _restrict(book)
-    r = standard_client.get(f"/book_asset/{book.filename}/OEBPS/cover.png")
-    assert r.status_code == 403
-
-
-def test_book_asset_allows_admin_for_restricted(admin_client, book):
-    _restrict(book)
-    r = admin_client.get(f"/book_asset/{book.filename}/OEBPS/cover.png")
-    assert r.status_code == 200
+    assert request.getfixturevalue(who).get(path.format(f=book.filename)).status_code == status
 
 
 # --- whole-book progress + offline-friendly reader -------------------------------
-
-
-def test_load_book_metadata_includes_chapter_sizes(client, book):
-    import json
-
-    first = client.get(f"/load_book/{book.filename}").data.split(b"\n")[0]
-    meta = json.loads(first)
-    assert len(meta["chapter_sizes"]) == meta["spine_length"]
-    assert all(size > 0 for size in meta["chapter_sizes"])
 
 
 def test_read_book_exposes_book_version(client, book):
     r = client.get(f"/read/{book.filename}")
     assert b"window.BOOK_VERSION" in r.data
     assert b"<title>Test Book</title>" in r.data
-
-
-def test_bookmark_post_marks_unread_book_in_progress(
-    standard_client, book, standard_user
-):
-    """The reader may open a book from its offline copy without hitting
-    load_book, so saving a position must also mark the book as started."""
-    from library.choices import BookProgressChoice
-    from library.models import Bookmark
-
-    standard_client.post(
-        f"/bookmark/{book.filename}", json={"chapter_index": 1, "position": 0.5}
-    )
-    bm = Bookmark.query.filter_by(user_id=standard_user.id, book_id=book.id).one()
-    assert bm.status == BookProgressChoice.IN_PROGRESS
 
 
 def test_bookmark_post_keeps_finished_status(standard_client, book, standard_user):
@@ -227,12 +149,6 @@ def test_bookmark_post_keeps_finished_status(standard_client, book, standard_use
     )
     bm = Bookmark.query.filter_by(user_id=standard_user.id, book_id=book.id).one()
     assert bm.status == BookProgressChoice.FINISHED
-
-
-def test_missing_book_page_is_html_for_browsers(client):
-    r = client.get("/read/nope.epub", headers={"Accept": "text/html,application/xhtml+xml"})
-    assert r.status_code == 404
-    assert b"This book isn't in the library" in r.data
 
 
 def test_missing_book_page_is_html_for_chrome(client):

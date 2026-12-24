@@ -41,37 +41,18 @@ def _search(admin_client, ol, rows):
     return data["results"]
 
 
-def test_an_edition_of_the_book_counts_as_having_it(admin_client, ol):
-    _shelf("Pride and Prejudice (Penguin Classics)", "Jane Austen", "pride.epub")
-    row = _search(admin_client, ol, [_row("Pride and Prejudice", "Jane Austen", "/works/OL8W")])[0]
-    assert row["status"] == "have"
-    assert row["href"] and "pride.epub" in row["href"]
-
-
-def test_the_same_title_still_counts(admin_client, ol):
-    _shelf("Dune")
-    row = _search(admin_client, ol, [_row("Dune")])[0]
-    assert row["status"] == "have"
-    assert row["href"] and "dune.epub" in row["href"]
-
-
-def test_a_chinese_book_counts(admin_client, ol):
-    _shelf("三體", "劉慈欣", "santi.epub")
-    assert _search(admin_client, ol, [_row("三體", "劉慈欣")])[0]["status"] == "have"
-
-
-def test_a_sequel_on_the_shelf_is_not_the_book_asked_for(admin_client, ol):
-    _shelf("Dune Messiah")
-    row = _search(admin_client, ol, [_row("Dune")])[0]
-    assert row["status"] is None
-    assert row["href"] is None
-
-
-def test_a_different_author_is_not_the_book(admin_client, ol):
-    _shelf("Pride and Prejudice", "Jane Addams", "pride.epub")
-    row = _search(admin_client, ol, [_row("Pride and Prejudice", "Jane Austen", "/works/OL8W")])[0]
-    assert row["status"] is None
-    assert row["href"] is None
+@pytest.mark.parametrize("shelved, asked, have", [
+    (("Dune", "Frank Herbert"), ("Dune", "Frank Herbert"), True),
+    (("Pride and Prejudice (Penguin Classics)", "Jane Austen"), ("Pride and Prejudice", "Jane Austen"), True),
+    (("三體", "劉慈欣"), ("三體", "劉慈欣"), True),
+    (("Dune Messiah", "Frank Herbert"), ("Dune", "Frank Herbert"), False),
+    (("Pride and Prejudice", "Jane Addams"), ("Pride and Prejudice", "Jane Austen"), False),
+])
+def test_a_search_says_which_books_you_have(admin_client, ol, shelved, asked, have):
+    _shelf(*shelved, "shelved.epub")
+    row = _search(admin_client, ol, [_row(*asked)])[0]
+    assert row["status"] == ("have" if have else None)
+    assert "shelved.epub" in row["href"] if have else row["href"] is None
 
 
 def test_a_deleted_book_can_be_asked_for_again(admin_client, ol, comic_dir):

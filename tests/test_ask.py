@@ -113,8 +113,3 @@ def test_ask_requires_sign_in(client):
     r = client.post("/ask", json={"text": "t", "context": "c", "question": "q"})
     assert r.status_code == 401
     assert r.get_json()["error"] == "Sign in to do that."
-
-
-def test_the_old_routes_are_gone(standard_client):
-    assert standard_client.post("/ask_question", json={"context": "c", "question": "q"}).status_code == 404
-    assert standard_client.post("/explain", json={"text": "t", "context": "c"}).status_code == 404

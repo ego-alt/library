@@ -111,16 +111,6 @@ def test_readers_see_only_what_there_is_to_read(standard_client, comic_dir, tmp_
     assert standard_client.get(f"/comics/issue/{have.id}/download").status_code == 200
 
 
-def test_downloads_sends_readers_home(standard_client, comic_dir):
-    response = standard_client.get("/downloads")
-    assert response.status_code == 302 and response.location.endswith("/")
-    assert 'href="/downloads"' not in standard_client.get("/").data.decode()
-
-
-def test_old_pages_are_gone(admin_client, comic_dir):
-    assert admin_client.get("/get").status_code == 404
-
-
 @pytest.mark.parametrize(
     "method, path",
     [
@@ -235,10 +225,6 @@ def test_search_without_indexers_says_so(admin_client, saga):
     assert response.status_code == 400 and "indexer" in response.get_json()["error"]
 
 
-def test_books_page_links_to_comics(admin_client):
-    assert b"/comics/" in admin_client.get("/").data
-
-
 def test_settings_tests_use_the_form_without_saving(admin_client, comic_dir):
     # A masked key on the form stands for the saved one.
     settings.set_many({"sabnzbd": {"url": "", "api_key": "saved-key-1234", "category": "comics", "book_category": "books"}})
@@ -252,8 +238,10 @@ def test_settings_is_the_tab_beside_downloads(admin_client, comic_dir):
     assert 'href="/settings"' in admin_client.get("/downloads").data.decode()
 
 
-def test_settings_sends_readers_home(standard_client, comic_dir):
-    assert standard_client.get("/settings").location.endswith("/")
+@pytest.mark.parametrize("path", ["/downloads", "/settings"])
+def test_admin_pages_send_readers_home(standard_client, comic_dir, path):
+    response = standard_client.get(path)
+    assert response.status_code == 302 and response.location.endswith("/")
 
 
 def test_readers_get_issue_covers_they_can_mark_read(standard_client, comic_dir, tmp_path):

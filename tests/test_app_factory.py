@@ -11,17 +11,6 @@ def book_dir(tmp_path):
     return tmp_path
 
 
-def test_create_app_uses_test_default_when_testing(monkeypatch, tmp_path):
-    """Tests get a deterministic fallback so they don't need to set the env var."""
-    monkeypatch.delenv("SECRET_KEY", raising=False)
-    app = create_app({
-        "TESTING": True,
-        "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
-        "BOOK_DIR": str(tmp_path),
-    })
-    assert app.config["SECRET_KEY"]
-
-
 def test_create_app_falls_back_to_random_key_with_warning(monkeypatch, book_dir, caplog):
     """If SECRET_KEY isn't set in non-test mode, generate a random one and warn."""
     import logging

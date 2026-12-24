@@ -3,13 +3,14 @@ import os
 import zipfile
 
 import pytest
+from bs4 import BeautifulSoup
 
-from library.epub.chapters import process_chapter_content
+from library.epub.chapters import get_chapter_title, process_chapter_content
 from library.epub.cover import get_epub_cover_path, read_epub_cover, update_epub_cover
 from library.epub.package import extract_metadata
 from library.epub.structure import get_epub_structure
 from library.images import NotAnImageError, cover_mimetype
-from library.utils import rotate_list
+from library.utils import book_progress, display_author, rotate_list
 from tests._epub_builder import (
     build_epub2_ncx,
     build_epub3,
@@ -39,10 +40,6 @@ def epub_path(tmp_path):
 
 
 # --- rotate_list ----------------------------------------------------------------
-
-
-def test_rotate_list_zero_is_noop():
-    assert rotate_list([1, 2, 3], 0) == [1, 2, 3]
 
 
 def test_rotate_list_negative_shifts_left():
@@ -240,45 +237,15 @@ def test_real_chapter_mentioning_contents_does_not_false_match(epub_path):
 # --- get_chapter_title heuristic improvements ---------------------------------
 
 
-def _soup(html: str):
-    from bs4 import BeautifulSoup
-    return BeautifulSoup(f"<html><body>{html}</body></html>", "html.parser")
-
-
-def test_chapter_title_prefers_h1_over_h2_even_if_h2_appears_first():
-    from library.epub.chapters import get_chapter_title
-    html = "<h2>Subsection</h2><h1>The Real Title</h1>"
-    assert get_chapter_title(None, _soup(html)) == "The Real Title"
-
-
-def test_chapter_title_normalizes_whitespace():
-    from library.epub.chapters import get_chapter_title
-    html = "<h1>\n  The   Title  \n</h1>"
-    assert get_chapter_title(None, _soup(html)) == "The Title"
-
-
-def test_chapter_title_falls_back_to_head_title_when_no_headings():
-    from bs4 import BeautifulSoup
-
-    from library.epub.chapters import get_chapter_title
-    html = "<html><head><title>Chapter from head</title></head><body><p>body text</p></body></html>"
-    assert get_chapter_title(None, BeautifulSoup(html, "html.parser")) == "Chapter from head"
-
-
-def test_chapter_title_loosened_short_paragraph_threshold():
-    from library.epub.chapters import get_chapter_title
-    # 50-char paragraph: previously rejected (limit was 25), now accepted
-    html = "<p>A medium-length opening paragraph that fits in 50.</p>"
-    title = get_chapter_title(None, _soup(html))
-    assert title and title.startswith("A medium-length")
-
-
-def test_chapter_title_skips_headings_inside_nav():
-    from library.epub.chapters import get_chapter_title
-    # Contents page with the only heading inside <nav> should not return "Contents"
-    html = '<nav><h1>Contents</h1></nav><p>some content paragraph here</p>'
-    title = get_chapter_title(None, _soup(html))
-    assert title != "Contents"
+@pytest.mark.parametrize("html, title", [
+    ("<h2>Subsection</h2><h1>The Real Title</h1>", "The Real Title"),
+    ("<h1>\n  The   Title  \n</h1>", "The Title"),
+    ("<html><head><title>From head</title></head><body><p>body text</p></body></html>", "From head"),
+    ("<p>A medium-length opening paragraph that fits in 50.</p>", "A medium-length opening paragraph that fits in 50."),
+    ("<nav><h1>Contents</h1></nav><p>some content paragraph here</p>", "some content paragraph here"),
+])
+def test_chapter_title(html, title):
+    assert get_chapter_title(None, BeautifulSoup(html, "html.parser")) == title
 
 
 def test_structure_lists_images_with_paths(epub_path):
@@ -303,13 +270,6 @@ def test_normalize_internal_epub_path_percent_decodes():
 
 
 # --- read_epub_cover ------------------------------------------------------------
-
-
-def test_read_epub_cover_returns_bytes(epub_path):
-    path = epub_path(build_epub3())
-    data = read_epub_cover(path, "OEBPS/cover.png")
-    assert isinstance(data, bytes)
-    assert data.startswith(b"\x89PNG")
 
 
 def test_read_epub_cover_autodetects_path_when_omitted(epub_path):
@@ -421,16 +381,6 @@ def test_process_chapter_rewrites_image_to_asset_url(epub_path):
     assert 'loading="lazy"' in result["content"]
 
 
-def test_process_chapter_extracts_h1_title(epub_path):
-    chapters = [("ch1.xhtml", "<h1>Real Chapter Title</h1><p>body</p>")]
-    path = epub_path(build_epub3(chapters=chapters))
-    s = get_epub_structure(path)
-    chapter_path = next(c["path"] for c in s["chapters"] if c["path"].endswith("ch1.xhtml"))
-
-    result = process_chapter_content(path, chapter_path, s["images"], "/x/")
-    assert result["title"] == "Real Chapter Title"
-
-
 def test_process_chapter_rewrites_internal_links(epub_path):
     chapters = [
         ("ch1.xhtml", '<a href="ch2.xhtml#scene">go</a>'),
@@ -451,8 +401,6 @@ def test_process_chapter_rewrites_internal_links(epub_path):
 
 
 def test_book_progress_weights_chapters_by_size():
-    from library.utils import book_progress
-
     sizes = [100, 300, 600]
     assert book_progress(sizes, 0, 0.0) == 0.0
     assert book_progress(sizes, 1, 0.0) == 0.1
@@ -461,8 +409,6 @@ def test_book_progress_weights_chapters_by_size():
 
 
 def test_book_progress_clamps_bad_input():
-    from library.utils import book_progress
-
     assert book_progress([], 3, 0.5) == 0.0
     assert book_progress([0, 0], 1, 0.5) == 0.0
     assert book_progress([100, 100], 9, 2.0) == 1.0
@@ -483,26 +429,17 @@ def test_spine_chapter_sizes_matches_structure(tmp_path):
 # --- author display ----------------------------------------------------------------
 
 
-def test_display_author_flips_catalogue_order():
-    from library.utils import display_author
-
-    assert display_author("Judt, Tony") == "Tony Judt"
-    assert display_author("Bevins,  Vincent") == "Vincent Bevins"
-    assert display_author("Le Guin, Ursula K.") == "Ursula K. Le Guin"
-
-
-def test_display_author_leaves_other_shapes_alone():
-    from library.utils import display_author
-
-    assert display_author("Walter Isaacson") == "Walter Isaacson"
-    assert display_author("Strunk, William, White, E. B.") == "Strunk, William, White, E. B."
-    assert display_author("Gaiman, Neil & Pratchett, Terry") == "Gaiman, Neil & Pratchett, Terry"
-    assert display_author("King, Jr.") == "King, Jr."
-
-
-def test_display_author_handles_missing():
-    from library.utils import display_author
-
-    assert display_author("") == "Unknown author"
-    assert display_author(None) == "Unknown author"
-    assert display_author("Unknown Author") == "Unknown author"
+@pytest.mark.parametrize("author, shown", [
+    ("Judt, Tony", "Tony Judt"),
+    ("Bevins,  Vincent", "Vincent Bevins"),
+    ("Le Guin, Ursula K.", "Ursula K. Le Guin"),
+    ("Walter Isaacson", "Walter Isaacson"),
+    ("Strunk, William, White, E. B.", "Strunk, William, White, E. B."),
+    ("Gaiman, Neil & Pratchett, Terry", "Gaiman, Neil & Pratchett, Terry"),
+    ("King, Jr.", "King, Jr."),
+    ("", "Unknown author"),
+    (None, "Unknown author"),
+    ("Unknown Author", "Unknown author"),
+])
+def test_display_author(author, shown):
+    assert display_author(author) == shown

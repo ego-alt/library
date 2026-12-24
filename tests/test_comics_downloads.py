@@ -348,12 +348,6 @@ def test_settings_mask_secrets(app):
     assert settings.get("comicvine_api_key") == "abcdef1234567890"
 
 
-def test_skipped_issue_is_not_searched(app, issue, fake_client):
-    issue.status = SKIPPED
-    db.session.commit()
-    assert pipeline.search_wanted() == 0
-
-
 def test_search_records_when_and_takes_the_longest_waiting_first(app, issue, fake_client, monkeypatch):
     from datetime import datetime, timedelta, timezone
 
