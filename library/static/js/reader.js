@@ -1389,21 +1389,19 @@ const CHROME_SELECTOR =
 // Click left third of the reader to go back a page, right third forward.
 // Middle third is a no-op so text selection still works freely. While reading
 // aloud a click is for the voice (read_aloud.js), and only swipes and keys turn.
-const readingAloud = () => document.body.classList.contains('reading-aloud');
 document.addEventListener('click', (e) => {
-    if (!isPaginated() || readingAloud()) return;
+    if (!isPaginated() || document.body.classList.contains('reading-aloud')) return;
     // Don't trigger when clicking interactive chrome or the user has text
     // selected (probably trying to use the selection menu).
     if (e.target.closest(CHROME_SELECTOR)) return;
     if (_dismissing || window.getSelection().toString().trim()) return;
 
-    // A vertical book's next page is on the left.
     const w = window.innerWidth;
-    if (e.clientX < w * 0.35) {
-        if (isVertical()) nextPage(); else prevPage();
-    } else if (e.clientX > w * 0.65) {
-        if (isVertical()) prevPage(); else nextPage();
-    }
+    const left = e.clientX < w * 0.35;
+    if (!left && e.clientX <= w * 0.65) return;
+    e.preventDefault();   // the click is used: a tap doesn't also bring the bar back
+    // A vertical book's next page is on the left.
+    if (left === isVertical()) nextPage(); else prevPage();
 });
 
 // <== THE BAR: away on scrolling down ==>
@@ -1448,9 +1446,7 @@ document.addEventListener('touchend', (e) => {
     // its click sent here instead, for page turns and closing what's open.
     e.preventDefault();
     const click = new MouseEvent('click', {bubbles: true, cancelable: true, view: window, clientX: touch.clientX, clientY: touch.clientY});
-    if (!e.target.dispatchEvent(click) || _dismissing) return;   // cancelled: the voice went to that sentence
-    if (isPaginated() && !readingAloud() &&
-        (touch.clientX < window.innerWidth * 0.35 || touch.clientX > window.innerWidth * 0.65)) return;
+    if (!e.target.dispatchEvent(click) || _dismissing) return;   // cancelled: it turned the page or moved the voice
     if (!_barWasVisible) applyChrome(true);
 }, {passive: false});
 

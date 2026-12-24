@@ -314,10 +314,8 @@
     function chapterDone() {
         if (currentBook && currentChapterNum < currentBook.spine_length - 1 && allChapters[currentChapterNum + 1]) {
             nextChapter();
-            // Let the new chapter lay out before measuring it.
-            const read = () => { buildSentences(); speak(0); };
-            if (document.hidden) setTimeout(read, 100);          // no frames are drawn in the background
-            else requestAnimationFrame(() => requestAnimationFrame(read));
+            buildSentences();
+            speak(0);
         } else {
             stop();
         }
@@ -568,10 +566,10 @@
             startAt(i);
             return true;
         };
-        const onText = (e) => open && !_dismissing && !e.target.closest(CHROME_SELECTOR) && e.target.closest('#chapter-content')
-            && !window.getSelection().toString().trim();
         window.addEventListener('click', (e) => {
-            if (onText(e) && seek(e.clientX, e.clientY)) { e.stopPropagation(); e.preventDefault(); }
+            if (!open || _dismissing || e.target.closest(CHROME_SELECTOR) || !e.target.closest('#chapter-content')
+                || window.getSelection().toString().trim()) return;
+            if (seek(e.clientX, e.clientY)) { e.stopPropagation(); e.preventDefault(); }
         }, true);
 
         // Leaving the page stops the voice (it would carry on otherwise on some browsers).
