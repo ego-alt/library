@@ -11,3 +11,6 @@ folders = ["books", "comics", "downloads"]
 BOOK_DIR = "/data/books"
 COMIC_DIR = "/data/comics"
 MEDIA_MARKER = ".home-stack-media"
+LLM_BASE_URL = "${LLM_BASE_URL:-}"
+LLM_API_KEY = "${LLM_API_KEY:-}"
+LLM_MODEL = "${LLM_MODEL:-}"

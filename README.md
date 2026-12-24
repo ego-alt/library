@@ -71,7 +71,7 @@ Tests and lint: `uv run pytest` and `uvx ruff check .`
 |---|---|
 | `SECRET_KEY` | Signs sessions (required) |
 | `BOOK_DIR` | Where the EPUBs live (must exist) |
-| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Turn on Ask: the model server (the mini's `http://100.121.233.21:8000`), its key, and the model it serves, e.g. `qwen4-35b-a3b`. Without all three, Ask isn't offered |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Turn on Ask: the model server (the mini's `http://100.121.233.21:8000`), its key, and the model it serves, e.g. `qwen4-35b-a3b`. In the stack they come from the dashboard's `.env`. Without all three, Ask isn't offered |
 | `TRASH_RETENTION_DAYS` | How long deleted books are kept (default 30) |
 | `COMIC_DIR` | Where comics live (default `instance/comics`) |
 | `COMICVINE_API_KEY`, `METRON_USERNAME`, `METRON_PASSWORD` | Metadata, if not set in the app |
