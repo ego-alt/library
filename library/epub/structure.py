@@ -44,8 +44,10 @@ def spine_chapter_sizes(epub_file_path: str) -> list[int]:
 def get_epub_structure(epub_path: str) -> dict:
     """Extract epub structure (spine, images, TOC) without loading full chapter content.
 
-    The TOC resolution chain (nav doc → NCX → Contents page → synthetic) is
-    documented in detail at docs/toc-resolution.md.
+    The TOC comes from the first of these with an entry that resolves to the spine:
+    nav doc, NCX, a Contents page in the front matter, then "Section 1…N", whose
+    names the reader fills in as chapters load. Even one entry from the publisher
+    is trusted over guessing from headings, which decorative markup defeats.
     """
     with zipfile.ZipFile(epub_path) as z:
         rootfile_path, root = read_package(z)

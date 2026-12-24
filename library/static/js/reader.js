@@ -29,7 +29,7 @@ const SPREAD_WIDTH_THRESHOLD = 1000; // px — show 2-up when viewport is at lea
 // Vertical text (直排), for Chinese and Japanese books: lines run top to
 // bottom and follow each other leftwards, and the pages turn to the left, as
 // in a printed vertical book. Always in pages. Set per book under Aa; the
-// default is what the book asks for (metadata.vertical). See docs/vertical-text.md.
+// default is what the book asks for (metadata.vertical).
 const VERTICAL_KEY = `textDirection:${filename}`;
 const CJK_LANG = /^(zh|yue|cmn|ja)\b/i;
 const HAN_TEXT = /[㐀-鿿豈-﫿぀-ヿ]/g;

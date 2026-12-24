@@ -1,4 +1,4 @@
-"""Finding a book's table of contents (see docs/toc-resolution.md)."""
+"""Finding a book's table of contents."""
 
 import logging
 import os
