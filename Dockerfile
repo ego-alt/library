@@ -24,7 +24,7 @@ ENV FLASK_APP=app.py
 
 # Expose the port that the app will run on
 EXPOSE 5001
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/healthz')"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5001 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && read -r _ code _ <&3 && [ \"$code\" = 200 ]"]
 
 # Apply pending migrations, then serve. Straight from the virtualenv: `uv run` would
 # install the dev tools on every start. One worker with threads, to spare the Pi's memory.
