@@ -8,7 +8,7 @@
 .entry__does:empty { display: none; }
 .entry__does { overflow: hidden; color: var(--color-text-secondary); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .settings .entries > li > .setting { min-height: 42px; }
-.settings .entries > li > .setting > .setting__name { font-weight: 600; color: var(--color-text-primary); }
+.settings .entries > li > .setting > .setting__name { font-size: var(--text-sm); font-weight: 600; color: var(--color-text-primary); }
 .is-unset .entry__title { color: var(--color-text-muted); }
 
 .setting { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; margin: 0; cursor: pointer; }

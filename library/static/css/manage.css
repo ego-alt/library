@@ -10,10 +10,9 @@
     letter-spacing: clamp(0.12em, (100vw - 340px) / 14, 0.2em);
     text-transform: uppercase;
 }
-.status-filter.admin-tabs a { border: none; }
+.status-filter.admin-tabs a { border: none; font-size: var(--text-base); font-weight: 600; letter-spacing: clamp(0.08em, (100vw - 340px) / 14, 0.22em); }
 .admin-tabs a[aria-current="page"] { text-decoration: underline 1px var(--color-accent); text-underline-offset: 7px; }
 .entry__main .entry__side {
-    font-size: var(--text-base);
     font-variant: small-caps;
     letter-spacing: 0.08em;
     text-transform: lowercase;
@@ -32,7 +31,7 @@
     height: 36px;
     border-bottom: 1px solid var(--color-text-secondary);
 }
-.section__title { margin: 0; font-weight: 600; }
+.section__title { margin: 0; color: var(--color-text-secondary); }
 .section__head .btn { min-height: 32px; padding: 0; border: none; background: none; color: var(--color-text-muted); font-size: var(--text-sm); }
 .section__head .btn:hover { color: var(--color-accent); }
 .section__hint { margin: var(--space-1) 0; color: var(--color-text-muted); font-size: var(--text-sm); }
@@ -47,7 +46,7 @@ body.is-stale .section { opacity: 0.55; transition: opacity var(--dur-base) ease
 .entry { position: relative; display: flex; align-items: center; gap: var(--space-3); min-height: 44px; list-style: none; }
 .entry__main { flex: 1; min-width: 0; padding: var(--space-2) 0; }
 .entry__title, .entry__main .entry__side { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.entry__title { font-size: var(--text-base); font-weight: 600; line-height: 1.35; }
+.entry__title { font-size: var(--text-sm); font-weight: 600; line-height: 1.35; }
 .entry__title a { color: inherit; text-decoration: none; }
 .entry__title a:hover { color: var(--color-accent); }
 .entry__side.is-bad { color: var(--color-danger); }
