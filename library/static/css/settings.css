@@ -50,10 +50,9 @@ select.setting__value { flex: none; margin-left: auto; padding-right: 0 !importa
 .setting .tag-input-container input { flex: none; width: 2em; min-width: 0; padding: 0; color: var(--color-text-primary); font-size: var(--text-sm); text-align: right; }
 .setting .tag-input-container input:focus { width: 6em; }
 .setting .tag-suggestions { left: auto; min-width: 10em; }
-.connection__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
-.connection__foot .btn { flex: none; min-height: 36px; padding: 0; border: 0; font-size: var(--text-sm); }
+.connection__foot { display: flex; align-items: center; }
 .connection__answer, .connection__signup { flex: 1; min-width: 0; margin: 0; padding: var(--space-2) 0; line-height: 1.5; overflow-wrap: anywhere; color: var(--color-text-muted); font-size: var(--text-sm); }
-.connection__foot:not(:has(.btn, .connection__signup, .connection__answer:not(:empty))) { display: none; }
+.connection__foot:not(:has(.connection__signup, .connection__answer:not(:empty))) { display: none; }
 .connection:not(.is-new) [data-new-only] { display: none; }
 .connection__answer:empty, .connection__answer:not(:empty) + .connection__signup { display: none; }
 

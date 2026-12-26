@@ -65,7 +65,7 @@ function initSettings() {
     /** The row's state without asking anyone, or false if that takes a try. */
     function knownState(el) {
         const {url, api_key: urlKey = 'none needed', enabled, comicvine_api_key: key, metron_username: name, metron_password: password} = connectionValues(el);
-        if (!((url && urlKey) || key || (name && password))) showState(el, 'Not set up');
+        if (!((url && urlKey) || key || (name && password))) showState(el, 'Not set up', el.dataset.check === 'indexer' && !url && !el.classList.contains('is-new') ? 'No address, so saving removes it.' : '');
         else if (enabled === false) showState(el, 'Off');
         else {
             const last = tried[triedKey(el)];
@@ -199,11 +199,6 @@ function initSettings() {
     }));
     form.addEventListener('invalid', (e) => { const row = e.target.closest('details'); if (row) row.open = true; }, true);
     form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
-    form.addEventListener('click', (e) => {
-        if (!e.target.closest('[data-remove]')) return;
-        e.target.closest('[data-check]').remove();
-        saveBar.hidden = false;
-    });
     document.getElementById('discardSettings').addEventListener('click', () => fill(saved));
     document.getElementById('addIndexer').addEventListener('click', () => {
         const el = addIndexer();
