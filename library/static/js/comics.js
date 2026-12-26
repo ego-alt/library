@@ -43,12 +43,11 @@ function initSeries() {
         const button = e.target.closest('[data-view]');
         if (!button) return;
         if (search.value) {   // a tab clears the search, which looks through everything
-            search.value = '';
-            search.dispatchEvent(new Event('input'));
+            clearSearch(search);
         }
         else if (button.dataset.view === view) return;
         view = button.dataset.view;
-        setRadio(filter, button);
+        showShelfView(view);
         rememberShelfView('comics', view);
         apply();
     });

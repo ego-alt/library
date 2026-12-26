@@ -117,29 +117,55 @@ function timeAgo(iso) {
     return formatDate(new Date(iso).toISOString());
 }
 
-/** Remembers a shelf's tab (All, Unread, Reading, Finished) so it opens on
- * it next time; the server reads the cookie. */
+/** Empties a search box, as an input event, so whatever listens to it hears. */
+function clearSearch(input) {
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+}
+
 /** A shelf's search box: "/" jumps to it, Enter puts a phone's keyboard away
- * so the results show, Esc clears it (as an input event, so whatever listens
- * to the box hears it). */
+ * so the results show, Esc clears it. On a phone it takes the bar's place
+ * from the bar's icon until Cancel, and the bar's title opens the tabs. */
 function bindSearchBox(input) {
     if (!input) return;
+    const toolbar = input.closest('.library-toolbar');
+    const open = () => {
+        toolbar.classList.add('is-open');
+        input.focus();
+    };
+    const close = () => {
+        toolbar.classList.remove('is-open', 'is-searching');
+        if (input.value) clearSearch(input);
+    };
+    document.getElementById('shelfSearch')?.addEventListener('click', open);
+    document.getElementById('shelfSearchCancel').addEventListener('click', close);
+    document.getElementById('shelfFilter')?.addEventListener('click', (e) => {
+        openMenu(e.currentTarget, [...toolbar.querySelectorAll('[data-view]')].map(tab => ({label: tab.textContent, checked: tab.getAttribute('aria-checked') === 'true', onClick: () => tab.click()})));
+    });
     document.addEventListener('keydown', (e) => {
         if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
         if ([...document.querySelectorAll('.metadata-overlay, .login-overlay')].some(el => getComputedStyle(el).display !== 'none')) return;
         e.preventDefault();
-        input.focus();
+        open();
     });
     input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
             input.blur();
-        } else if (e.key === 'Escape' && input.value) {
-            e.stopPropagation();
-            input.value = '';
-            input.dispatchEvent(new Event('input'));
+        } else if (e.key === 'Escape') {
+            if (input.value) e.stopPropagation();
+            close();
         }
     });
+}
+
+/** Marks a shelf's chosen tab, and names it in a phone's bar. */
+function showShelfView(view) {
+    const tab = document.querySelector(`.library-toolbar [data-view="${view}"]`);
+    if (!tab) return;
+    setRadio(tab.parentElement, tab);
+    const title = document.getElementById('shelfFilter');
+    if (title) title.textContent = tab.textContent;
 }
 
 /** Asks before a card with unsaved changes closes: a bar in its footer with
@@ -155,6 +181,8 @@ function askToDiscard(footer, {message, discard, onDiscard}) {
     keep.focus();
 }
 
+/** Remembers a shelf's tab (All, Unread, Reading, Finished) so it opens on
+ * it next time; the server reads the cookie. */
 function rememberShelfView(shelf, view) {
     document.cookie = `shelf_view_${shelf}=${view}; path=${window.APP_ROOT || ''}/; max-age=31536000; samesite=lax`;
 }

@@ -2,7 +2,6 @@
 {% set shelf = shelf|default('comics') %}
 {% block head_scripts %}
     <script>
-        window.APP_ROOT = "{{ request.script_root }}";
         window.isAdmin = {{ 'true' if is_admin else 'false' }};
     </script>
 {% endblock %}

@@ -1,15 +1,18 @@
 {% extends "_layout.html" %}
 {% from "_covers.html" import cover_card %}
+{% from "_shelf.html" import search_box, status_tabs %}
 {% set shelf = 'books' %}
+{% set shelf_search = total_books or current_view != 'all' %}
+{% set shelf_filter = shelf_search and current_user.is_authenticated %}
+{% set shelf_add = {'label': 'Add a book', 'input': 'fileUploadInput'} if current_user.is_authenticated %}
 {% block head_scripts %}
     <!-- Expose the current user's role to client-side scripts -->
     <script src="{{ url_for('static', filename='js/signed_out.js') }}"></script>
     <script>
-        window.APP_ROOT = "{{ request.script_root }}";
         window.isAuthenticated = {{ 'true' if current_user.is_authenticated else 'false' }};
         window.currentUserRole = "{{ current_user.role.value if current_user.is_authenticated else '' }}";
-        window.initialView = "{{ current_view|default('all') }}";
-        window.totalBooks = {{ total_books|default(0) }};
+        window.initialView = "{{ current_view }}";
+        window.totalBooks = {{ total_books }};
         window.initialBookCount = {{ images|length }};
     </script>
 {% endblock %}
@@ -27,24 +30,12 @@
     <div class="container">
         <div class="library-toolbar">
             <div class="library-search-row">
-                <div class="library-search">
-                    {{ icon('search') }}
-                    <input type="search" id="librarySearch" class="library-search__input"
-                           placeholder="Search titles, authors, tags" aria-label="Search the library"
-                           autocomplete="off" enterkeyhint="search">
-                </div>
-                {% if current_user.is_authenticated %}
-                <button type="button" class="library-add" onclick="document.getElementById('fileUploadInput').click();" aria-label="Add a book" title="Add a book (U)">{{ icon('plus') }}</button>
+                {{ search_box('Search titles, authors, tags', 'Search the library') }}
+                {% if shelf_add %}
+                <button type="button" class="library-add" onclick="document.getElementById('{{ shelf_add.input }}').click()" aria-label="{{ shelf_add.label }}" title="{{ shelf_add.label }} (U)">{{ icon('plus') }}</button>
                 {% endif %}
             </div>
-            {% if current_user.is_authenticated %}
-            <div class="status-filter" role="radiogroup" aria-label="Reading status">
-                <button type="button" role="radio" data-view="all" aria-checked="true">All</button>
-                <button type="button" role="radio" data-view="unread" aria-checked="false">Unread</button>
-                <button type="button" role="radio" data-view="reading" aria-checked="false">Reading</button>
-                <button type="button" role="radio" data-view="finished" aria-checked="false">Finished</button>
-            </div>
-            {% endif %}
+            {% if current_user.is_authenticated %}{{ status_tabs(current_view) }}{% endif %}
         </div>
         <div class="library" id="library">
             {% for book in images %}

@@ -63,7 +63,7 @@ h2 { font-weight: 600; line-height: 1.3; }
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    height: 64px;
+    height: var(--bar-height);
 }
 .lib-bar__title {
     margin: 0;
@@ -95,7 +95,8 @@ h2 { font-weight: 600; line-height: 1.3; }
     vertical-align: 2px;
 }
 @media (max-width: 640px) {
-    .lib-bar__inner { height: 56px; }
+    .lib-bar__inner { gap: var(--space-1); }
+    .lib-bar__actions { gap: 0; }
     .lib-bar__title { letter-spacing: 0.22em; }
 }
 /* The hang: covers at book proportions (2:3, so nothing important is
@@ -840,8 +841,8 @@ h2 { font-weight: 600; line-height: 1.3; }
 /* One rhythm for every page: the first thing you see sits --page-top under
    the bar (where the search box's text sits), and the header (search and
    filters, or a series' header) is --head-gap above the first covers. */
-:root { --page-top: 12px; --head-gap: 40px; }
-@media (max-width: 640px) { :root { --head-gap: 28px; } }
+:root { --bar-height: 64px; --page-top: 12px; --head-gap: 40px; }
+@media (max-width: 640px) { :root { --bar-height: 56px; --head-gap: 28px; } }
 .library-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -925,10 +926,33 @@ h2 { font-weight: 600; line-height: 1.3; }
 /* A search covers every tab, so none is chosen while it's on. */
 .is-searching .status-filter button { color: var(--color-text-muted); border-bottom-color: transparent; }
 .meta-status { align-self: flex-start; }
+/* A phone's shelf has one row, the bar: its title is the filter, and search
+   takes its place while it's on (bindSearchBox in ui.js). */
+.shelf-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 44px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--color-text-primary);
+    font: inherit;
+    letter-spacing: clamp(0.08em, (100vw - 340px) / 14, 0.22em);
+    text-transform: inherit;
+    cursor: pointer;
+}
+.shelf-title::after {
+    background: var(--color-text-muted);
+    transform: rotate(90deg);
+}
+@media not all and (max-width: 640px) { .phone-only { display: none; } }
 @media (max-width: 640px) {
-    .library-search-row { max-width: none; flex-basis: 100%; }
-    /* Left-aligned and compact, so every tab fits on any phone. */
-    .library-toolbar .status-filter button,
+    .wide-only, .library-add, .library-toolbar .status-filter, .library-toolbar:not(.is-open, .is-searching) { display: none; }
+    .library-toolbar { height: var(--bar-height); margin: calc(-1 * var(--bar-height)) 0 0; }
+    body:has(.library-toolbar:is(.is-open, .is-searching)) .lib-bar { visibility: hidden; }
+    .library-search-row { max-width: none; }
+    #shelfSearchCancel { min-height: 44px; padding-right: 0; color: var(--color-text-primary); }
     .meta-status button { min-height: 44px; }
 }
 

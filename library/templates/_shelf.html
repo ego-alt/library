@@ -1,0 +1,16 @@
+{# A shelf's toolbar, for books and comics alike. #}
+{% macro search_box(placeholder, label) %}
+<div class="library-search">
+    {{ icon('search') }}
+    <input type="search" id="librarySearch" class="library-search__input" placeholder="{{ placeholder }}" aria-label="{{ label }}" autocomplete="off" enterkeyhint="search">
+</div>
+<button type="button" class="btn btn-ghost phone-only" id="shelfSearchCancel">Cancel</button>
+{% endmacro %}
+
+{% macro status_tabs(current_view) %}
+<div class="status-filter" role="radiogroup" aria-label="Reading status">
+    {% for view in ['all', 'unread', 'reading', 'finished'] %}
+    <button type="button" role="radio" data-view="{{ view }}" aria-checked="{{ 'true' if view == current_view else 'false' }}">{{ view|capitalize }}</button>
+    {% endfor %}
+</div>
+{% endmacro %}

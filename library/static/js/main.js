@@ -211,18 +211,14 @@ function setView(view) {
 
 function updateViewUI() {
     document.querySelector('.library-toolbar')?.classList.toggle('is-searching', Boolean(currentFilters.q));
-    document.querySelectorAll('.status-filter [data-view]').forEach(btn => {
-        btn.setAttribute('aria-checked', btn.dataset.view === currentView ? 'true' : 'false');
-    });
+    showShelfView(currentView);
 }
 
 document.querySelectorAll('.status-filter [data-view]').forEach(btn => {
     btn.addEventListener('click', () => {
         if (currentFilters.q) {
-            const search = document.getElementById('librarySearch');
-            search.value = '';
             currentFilters = {};
-            search.dispatchEvent(new Event('input'));   // so Get's offer goes too
+            clearSearch(document.getElementById('librarySearch'));
         } else if (btn.dataset.view === currentView) return;
         setView(btn.dataset.view);
     });
