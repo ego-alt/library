@@ -58,7 +58,6 @@ function initSettings() {
         const side = el.querySelector('.entry__state');
         side.textContent = state;
         side.classList.toggle('is-bad', bad);
-        el.classList.toggle('is-unset', state === 'Not set up');
         el.querySelector('.connection__answer').textContent = message;
     }
 
