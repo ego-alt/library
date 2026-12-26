@@ -8,13 +8,6 @@
 (() => {
 const BOOK_STATE = {have: 'In your library', downloaded: 'In your library', wanted: 'Asked for', snatched: 'Downloading'};
 
-function setCaption(card, parts) {
-    const line = parts.filter(Boolean).join(' · ');
-    let el = card.querySelector('.book-caption__author');
-    if (!el) card.querySelector('.book-caption').append(el = h('span', {class: 'book-caption__author'}));
-    el.textContent = line;
-}
-
 function bookCard(book) {
     const owned = book.status === 'have' || book.status === 'downloaded';
     const asked = BOOK_STATE[book.status] && !owned;

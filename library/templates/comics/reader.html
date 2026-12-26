@@ -37,7 +37,7 @@
 
         <main class="cr-stage" id="stage" tabindex="-1" aria-live="polite"></main>
 
-        <footer class="cr-bar cr-bar--bottom" id="bottomBar">
+        <footer class="cr-bar cr-bar--bottom">
             {% if prev_issue %}<a class="cr-btn cr-issue" href="{{ url_for('comics.read_page', issue_id=prev_issue.id) }}" title="Previous issue">{{ icon('arrow-left') }} #{{ prev_issue.number }}</a>{% else %}<span class="cr-issue"></span>{% endif %}
             <input type="range" id="pageSlider" min="1" max="{{ issue.page_count }}" value="{{ page + 1 }}" aria-label="Page">
             <span class="cr-count" id="pageCount"></span>

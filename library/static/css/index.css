@@ -81,7 +81,6 @@ h2 { font-weight: 600; line-height: 1.3; }
 /* Something is downloading. */
 .bar-icon__dot { position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); }
 
-.lib-bar { margin-bottom: 0; }  /* the page sets its own top (--page-top) */
 .count {
     display: inline-block;
     min-width: 1.4em;
@@ -959,7 +958,6 @@ h2 { font-weight: 600; line-height: 1.3; }
 /* Under a shelf's search (admins): a quiet offer to look further, then
    what's out there as covers on the same wall. */
 .shelf-get { margin: 0 0 var(--space-8); }
-.shelf-get[hidden] { display: none; }
 .shelf-get__ask {
     min-height: 44px;
     padding: 0;
@@ -972,8 +970,6 @@ h2 { font-weight: 600; line-height: 1.3; }
 }
 .shelf-get__ask:hover { color: var(--color-accent-hover); }
 .shelf-get__title { margin: 0 0 var(--space-1); }
-.shelf-get__title[hidden] { display: none; }
-.shelf-get__ask[hidden] { display: none; }
 .shelf-get__note { margin: 0 0 var(--space-4); color: var(--color-text-muted); font-size: var(--text-sm); }
 .shelf-get__note:empty { display: none; }
 .is-busy .book { opacity: 0.6; }

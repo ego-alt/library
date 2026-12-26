@@ -122,18 +122,19 @@ def create_app(config_overrides: dict | None = None):
         return load_user_from_proxy_header()
 
     @app.template_global()
-    def icon(name: str, cls: str = "") -> Markup:
+    def icon(name: str) -> Markup:
         """An icon from the app's one set (static/icons.svg, Lucide)."""
         href = url_for("static", filename="icons.svg")
-        return Markup(f'<svg class="icon{" " + cls if cls else ""}" aria-hidden="true"><use href="{href}#{escape(name)}"></use></svg>')
+        return Markup(f'<svg class="icon" aria-hidden="true"><use href="{href}#{escape(name)}"></use></svg>')
 
     @app.context_processor
-    def inject_proxy_mode():
+    def inject_page_state():
         # Behind the dashboard proxy, signing in is the dashboard's job (SSO),
         # so the template hides its local Sign in button in proxy mode.
+        from .access import is_admin
         from .proxy_auth import is_proxy_mode
 
-        return {"proxy_mode": is_proxy_mode()}
+        return {"proxy_mode": is_proxy_mode(), "is_admin": is_admin()}
 
     app.register_blueprint(auth_blueprint)
     app.register_blueprint(index_blueprint)

@@ -8,13 +8,13 @@ function appUrl(path) {
 
 /** An icon from the app's one set (static/icons.svg, Lucide), as markup:
  * icon('x'). Its size follows the text (1.15em); its colour, currentColor. */
-function icon(name, cls = '') {
-    return `<svg class="icon${cls ? ` ${cls}` : ''}" aria-hidden="true"><use href="${appUrl('/static/icons.svg')}#${name}"></use></svg>`;
+function icon(name) {
+    return `<svg class="icon" aria-hidden="true"><use href="${appUrl('/static/icons.svg')}#${name}"></use></svg>`;
 }
 
 /** The same, as an element, for code that builds elements. */
-function iconEl(name, cls = '') {
+function iconEl(name) {
     const t = document.createElement('template');
-    t.innerHTML = icon(name, cls);
+    t.innerHTML = icon(name);
     return t.content.firstElementChild;
 }

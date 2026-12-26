@@ -7,9 +7,7 @@ let currentFilters = {};
 // 'finished' (the last two by when you last read). The tab you pick is
 // remembered (a cookie the server reads), so the page opens on it next time;
 // the first time, on Reading when something's in progress, else All.
-const VIEWS = ['all', 'unread', 'reading', 'finished'];
-function normalizeView(v) { return v === 'mine' ? 'reading' : (VIEWS.includes(v) ? v : 'all'); }
-let currentView = normalizeView(window.initialView);
+let currentView = window.initialView;
 // A search looks through the whole library, whatever tab is picked; the tabs
 // dim while it's on, and picking one clears it.
 function shownView() { return currentFilters.q ? 'all' : currentView; }
@@ -203,7 +201,7 @@ function renderEmptyState() {
 
 // <== READING-STATUS VIEW (All / Unread / Reading / Finished) ==>
 function setView(view) {
-    currentView = normalizeView(view);
+    currentView = view;
     rememberShelfView('books', currentView);
     updateViewUI();
     reloadLibrary();
@@ -262,7 +260,7 @@ function restoreReturnState() {
     if (!state || !fromReader || Date.now() - state.t > RETURN_STATE_MAX_AGE
         || !Array.isArray(state.books) || !state.books.length) return false;
 
-    currentView = normalizeView(state.view);
+    currentView = state.view;
     currentFilters = state.q ? {q: state.q} : {};
     $('#librarySearch').val(state.q);
     loadedBooks.length = 0;
@@ -297,12 +295,8 @@ function seedLoadedBooksFromDOM() {
         const link = col.querySelector('a[href*="/read/"]');
         const img = col.querySelector('img');
         if (!link) return;  // (a cover that failed to load has no img)
-        const href = link.getAttribute('href') || '';
-        const readMarker = '/read/';
-        const readIdx = href.indexOf(readMarker);
-        if (readIdx === -1) return;
         loadedBooks.push({
-            filename: decodeURIComponent(href.slice(readIdx + readMarker.length)),
+            filename: readFilenameFromHref(link.getAttribute('href')),
             title: col.dataset.title || '',
             author: col.dataset.author || '',
             cover: img ? img.getAttribute('src') || '' : '',
@@ -826,10 +820,7 @@ async function deleteBook(filename) {
 
 async function restoreBook(filename, title, removed, index) {
     try {
-        const response = await fetch(appUrl(`/book/${encodeURIComponent(filename)}/restore`), {
-            method: 'POST',
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        await apiFetch(`/book/${encodeURIComponent(filename)}/restore`, {method: 'POST'});
     } catch (err) {
         showToast(`Couldn't restore “${title}”. Try again.`, 'error');
         return;
@@ -846,51 +837,16 @@ async function restoreBook(filename, title, removed, index) {
 // Status control in the details panel: a radio group of buttons.
 document.addEventListener('click', (e) => {
     const btn = e.target.closest('.meta-status [data-status]');
-    if (!btn) return;
-    btn.parentElement.querySelectorAll('[data-status]').forEach(b =>
-        b.setAttribute('aria-checked', b === btn ? 'true' : 'false'));
+    if (btn) setRadio(btn.parentElement, btn);
 });
 
 // <== LONG-PRESS (touch) ==>
 // Covers have no hover on phones: press and hold any book to open its details.
-(function enableLongPress() {
-    const SELECTOR = '#library .book';
-    const HOLD_MS = 500;
-    let timer = null, start = null, fired = false;
-    document.addEventListener('touchstart', (e) => {
-        const target = e.target.closest(SELECTOR);
-        if (!target || e.touches.length !== 1 || e.target.closest('.book-button')) return;
-        fired = false;
-        start = {x: e.touches[0].clientX, y: e.touches[0].clientY};
-        timer = setTimeout(() => {
-            const link = target.querySelector('a[href*="/read/"]') || target.closest('a[href*="/read/"]');
-            const filename = link && readFilenameFromHref(link.getAttribute('href'));
-            if (!filename) return;
-            fired = true;
-            navigator.vibrate?.(10);
-            showMetadata(filename);
-        }, HOLD_MS);
-    }, {passive: true});
-    const cancel = () => { clearTimeout(timer); timer = null; };
-    document.addEventListener('touchmove', (e) => {
-        if (!timer || !start) return;
-        const t = e.touches[0];
-        if (Math.abs(t.clientX - start.x) > 10 || Math.abs(t.clientY - start.y) > 10) cancel();
-    }, {passive: true});
-    document.addEventListener('touchend', cancel, {passive: true});
-    document.addEventListener('touchcancel', cancel, {passive: true});
-    // The press shouldn't also open the book or the system's link menu.
-    document.addEventListener('click', (e) => {
-        if (fired && e.target.closest(SELECTOR)) {
-            e.preventDefault();
-            e.stopPropagation();
-            fired = false;
-        }
-    }, true);
-    document.addEventListener('contextmenu', (e) => {
-        if (e.target.closest(SELECTOR) && matchMedia('(hover: none)').matches) e.preventDefault();
-    });
-})();
+onLongPress(document, '#library .book', (book) => {
+    const link = book.querySelector('a[href*="/read/"]');
+    if (!link) return false;
+    showMetadata(readFilenameFromHref(link.getAttribute('href')));
+});
 
 function readFilenameFromHref(href) {
     const marker = '/read/';

@@ -20,10 +20,8 @@ def init_downloads(app) -> None:
 
     @app.context_processor
     def _nav():
-        """What the nav needs on every page: whether to show Get and
-        Downloads, and the count on Downloads."""
-        admin = is_admin()
-        return {"is_admin": admin, "downloads_count": waiting_count() if admin else 0}
+        """The count on Downloads, for the nav on every page."""
+        return {"downloads_count": waiting_count() if is_admin() else 0}
 
     # The worker starts with the first request, so `flask db upgrade` and
     # other commands never run it.

@@ -90,12 +90,10 @@ function initSeriesDetail() {
     function caption(issue) {
         const el = card(issue.id);
         if (!el) return;
-        let meta = el.querySelector('.book-caption__author');
-        if (!meta) el.querySelector('.book-caption').append(meta = h('span', {class: 'book-caption__author'}));
         let state = '';
         if (issue.has_file) state = issue.finished ? 'Read' : (issue.page && issue.pages ? `${Math.floor(100 * (issue.page + 1) / issue.pages)}%` : '');
         else if (issue.released && (issue.status !== 'skipped' || head.dataset.downloads === '1')) state = MISSING_STATE[issue.status] || '';
-        meta.textContent = issue.released || issue.has_file ? state : `Out ${formatDate(issue.date)}`;
+        setCaption(el, [issue.released || issue.has_file ? state : `Out ${formatDate(issue.date)}`]);
     }
 
     function showRead(issue) {
@@ -137,33 +135,13 @@ function initSeriesDetail() {
 
     // Phones have no ⋯ on the covers: press and hold one for its menu, as a
     // book on the shelf opens its details.
-    let pressed = false;
-    if (wall) (() => {
-        let timer = null, start = null;
-        wall.addEventListener('touchstart', (e) => {
-            const book = e.target.closest('.book');
-            if (!book || e.touches.length !== 1) return;
-            pressed = false;
-            start = {x: e.touches[0].clientX, y: e.touches[0].clientY};
-            timer = setTimeout(() => {
-                const issue = issues.get(book.closest('[data-issue-id]').dataset.issueId);
-                const items = menuItems(issue, book);
-                if (!items.filter(Boolean).length) return;
-                pressed = true;
-                navigator.vibrate?.(10);
-                openMenu(book, items);
-            }, 500);
-        }, {passive: true});
-        const cancel = () => { clearTimeout(timer); timer = null; };
-        wall.addEventListener('touchmove', (e) => {
-            if (timer && (Math.abs(e.touches[0].clientX - start.x) > 10 || Math.abs(e.touches[0].clientY - start.y) > 10)) cancel();
-        }, {passive: true});
-        wall.addEventListener('touchend', cancel, {passive: true});
-        wall.addEventListener('contextmenu', (e) => { if (e.target.closest('.book') && matchMedia('(hover: none)').matches) e.preventDefault(); });
-    })();
+    if (wall) onLongPress(wall, '.book', (book) => {
+        const items = menuItems(issues.get(book.closest('[data-issue-id]').dataset.issueId), book);
+        if (!items.some(Boolean)) return false;
+        openMenu(book, items);
+    });
 
     if (wall) wall.addEventListener('click', (e) => {
-        if (pressed) { e.preventDefault(); pressed = false; return; }
         const el = e.target.closest('[data-issue-id]');
         if (!el) return;
         const issue = issues.get(el.dataset.issueId);

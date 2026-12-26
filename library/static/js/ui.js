@@ -253,6 +253,45 @@ function coverCard({href, label, title, meta = [], cover = null, attrs = {}, img
             line ? h('span', {class: 'book-caption__author'}, line) : null));
 }
 
+/** Changes the line under a cover's title. */
+function setCaption(card, meta) {
+    let line = card.querySelector('.book-caption__author');
+    if (!line) card.querySelector('.book-caption').append(line = h('span', {class: 'book-caption__author'}));
+    line.textContent = meta.filter(Boolean).join(' · ');
+}
+
+/** Press and hold for touch, where covers have no hover: holding a `selector`
+ * under `root` calls onHold with it, and the press then opens neither the link
+ * nor the system's menu. onHold returns false when there's nothing to show. */
+function onLongPress(root, selector, onHold) {
+    let timer = null, start = null, fired = false;
+    const cancel = () => { clearTimeout(timer); timer = null; };
+    root.addEventListener('touchstart', (e) => {
+        const target = e.target.closest(selector);
+        if (!target || e.touches.length !== 1 || e.target.closest('.book-button')) return;
+        fired = false;
+        start = {x: e.touches[0].clientX, y: e.touches[0].clientY};
+        timer = setTimeout(() => {
+            if (onHold(target) === false) return;
+            fired = true;
+            navigator.vibrate?.(10);
+        }, 500);
+    }, {passive: true});
+    root.addEventListener('touchmove', (e) => {
+        const {clientX, clientY} = e.touches[0];
+        if (timer && (Math.abs(clientX - start.x) > 10 || Math.abs(clientY - start.y) > 10)) cancel();
+    }, {passive: true});
+    root.addEventListener('touchend', (e) => {
+        cancel();
+        if (fired) e.preventDefault();
+        fired = false;
+    });
+    root.addEventListener('touchcancel', cancel, {passive: true});
+    root.addEventListener('contextmenu', (e) => {
+        if (e.target.closest(selector) && matchMedia('(hover: none)').matches) e.preventDefault();
+    });
+}
+
 /** A small menu floating by `anchor` (it can't live inside a cover, which
  * clips what overflows). Items: {label, onClick, danger, checked} |
  * {label, href} | {note} | {ask} (a question heading the menu) | {divider}. */
