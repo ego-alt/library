@@ -140,7 +140,7 @@ function bindSearchBox(input) {
     };
     document.getElementById('shelfSearch').addEventListener('click', open);
     const cross = document.getElementById('shelfSearchClose');
-    cross.addEventListener('mousedown', (e) => e.preventDefault());   // or leaving the box moves it before the click
+    cross.addEventListener('mousedown', (e) => e.preventDefault());
     cross.addEventListener('click', close);
     input.addEventListener('focus', () => toolbar.classList.add('is-open'));
     const closeIfDone = () => { if (!input.value && document.activeElement !== input) toolbar.classList.remove('is-open'); };
@@ -181,7 +181,7 @@ function bindShelfFilter(title) {
     views.addEventListener('click', () => show(false));
     document.addEventListener('click', (e) => {
         if (!views.classList.contains('is-open') || title.contains(e.target) || views.contains(e.target)) return;
-        e.preventDefault();   // it only closes the tabs, whatever is under it
+        e.preventDefault();
         e.stopPropagation();
         show(false);
     }, true);

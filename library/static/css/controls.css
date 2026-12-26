@@ -22,6 +22,7 @@
 /* Low and wide, both kinds. */
 .btn-primary,
 .btn-secondary { font-size: var(--text-sm); line-height: 1.4; padding: 5px 24px; }
+@media (max-width: 640px) { .btn-primary, .btn-secondary { min-height: 40px; } }
 .btn-primary { background: transparent; border-color: var(--color-accent); color: var(--color-accent); font-weight: 600; }
 .btn-primary:hover:not(:disabled) { background: var(--color-highlight-soft); border-color: var(--color-accent-hover); color: var(--color-accent-hover); }
 .btn-primary:active:not(:disabled) { transform: translateY(1px); }
