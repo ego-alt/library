@@ -259,6 +259,19 @@ def test_settings_is_the_gear_on_downloads(admin_client, comic_dir):
 
 
 @pytest.mark.parametrize("path", ["/downloads", "/settings"])
+def test_admin_pages_lead_back_to_the_last_shelf(admin_client, comic_dir, path):
+    def leads_to():
+        page = admin_client.get(path).data.decode()
+        return [name for name in ("Books", "Comics") if f'aria-label="{name}"' in page]
+
+    assert leads_to() == ["Books"]
+    admin_client.set_cookie("shelf", "comics")
+    assert leads_to() == ["Comics"]
+    admin_client.set_cookie("shelf", "books")
+    assert leads_to() == ["Books"]
+
+
+@pytest.mark.parametrize("path", ["/downloads", "/settings"])
 def test_admin_pages_send_readers_home(standard_client, comic_dir, path):
     response = standard_client.get(path)
     assert response.status_code == 302 and response.location.endswith("/")

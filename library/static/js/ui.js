@@ -216,10 +216,14 @@ function askToDiscard(footer, {message, discard, onDiscard}) {
     keep.focus();
 }
 
-/** Remembers a shelf's tab (All, Unread, Reading, Finished) so it opens on
- * it next time; the server reads the cookie. */
+/** Keeps a choice in a cookie, for the server to read next time. */
+function remember(name, value) {
+    document.cookie = `${name}=${value}; path=${window.APP_ROOT || ''}/; max-age=31536000; samesite=lax`;
+}
+
+/** Remembers a shelf's tab (All, Unread, Reading, Finished) so it opens on it next time. */
 function rememberShelfView(shelf, view) {
-    document.cookie = `shelf_view_${shelf}=${view}; path=${window.APP_ROOT || ''}/; max-age=31536000; samesite=lax`;
+    remember(`shelf_view_${shelf}`, view);
 }
 
 function setRadio(group, button) {

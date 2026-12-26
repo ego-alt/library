@@ -35,10 +35,12 @@
 <body{% block body_attrs %}{% endblock %}>
     {# A slim paper bar. On the left, the page, or the way back to it from
        the pages inside. On the right the same quiet icons
-       everywhere: add a file, night mode, the switch to the other shelf, and
+       everywhere: add a file, night mode, the other shelf (from Downloads and
+       Settings, the one you were last on), and
        for admins Downloads, whose own icon there is Settings. #}
     {% macro bar_link(name, glyph, url, count=0) %}<a class="btn btn-ghost bar-icon" href="{{ url }}" aria-label="{{ name }}{% if count %}, {{ count }} downloading{% endif %}" title="{{ name }}">{{ icon(glyph) }}{% if count %}<span class="bar-icon__dot" aria-hidden="true"></span>{% endif %}</a>{% endmacro %}
     {% set books_url, comics_url = url_for('index_routes.index'), url_for('comics.index') %}
+    {% set to_comics = shelf == 'books' or (shelf != 'comics' and request.cookies.shelf == 'comics') %}
     <header class="lib-bar">
         <div class="lib-bar__inner container">
             <h1 class="lib-bar__title">
@@ -54,7 +56,7 @@
                 {% block bar_actions %}{% endblock %}
                 <button type="button" class="btn btn-ghost bar-icon" onclick="toggleDarkMode()" aria-label="Night mode" title="Night mode"><span id="dark-mode-icon" class="icon-slot">{{ icon('moon') }}</span></button>
                 {% if current_user.is_authenticated %}
-                {{ bar_link('Books', 'book-open', books_url) if shelf != 'books' else bar_link('Comics', 'book-image', comics_url) }}
+                {{ bar_link('Comics', 'book-image', comics_url) if to_comics else bar_link('Books', 'book-open', books_url) }}
                 {% endif %}
                 {% if is_admin %}
                 {{ bar_link('Settings', 'settings', url_for('downloads.settings_page')) if shelf == 'downloads' else bar_link('Downloads', 'clock-arrow-down', url_for('downloads.downloads_page'), downloads_count) }}
@@ -68,6 +70,7 @@
 
     <script src="{{ url_for('static', filename='js/darkmode.js') }}"></script>
     <script src="{{ url_for('static', filename='js/ui.js') }}"></script>
+    {% if shelf in ('books', 'comics') %}<script>remember('shelf', '{{ shelf }}');</script>{% endif %}
     <script src="{{ url_for('static', filename='js/book_fields.js') }}"></script>
     {% if current_user.is_authenticated %}
     <input type="file" id="addFileInput" accept=".epub,application/epub+zip{% if is_admin %},.cbz,.cbr,.cb7,.zip,.rar,.7z{% endif %}" hidden>
