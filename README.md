@@ -28,7 +28,7 @@ A personal EPUB library and reader for the home stack: covers hung on a warmly l
 - **Read aloud** with your device's own voices (free, no account): the sentence being read is highlighted, and the pages turn or scroll to keep up. English, Mandarin and Cantonese, each from the book's language tags; a book's Chinese can be set to read as Mandarin or Cantonese, and each language's voice chosen, under `Aa`. Tap a sentence to read from there; `L` starts and pauses.
 - **Vertical text** for Chinese and Japanese books (直排): lines top to bottom, right to left, pages turning leftwards, with one- and two-digit numbers upright. On by default when the book asks for it, and set per book under `Aa`.
 - **Your place everywhere**: progress syncs across devices, and the paragraph you stopped at is marked when you return.
-- **Managing books**: + beside the search (or drop one on the page) adds an EPUB, checked in its details card before it joins; edit details and covers, tag books, mark them private.
+- **Managing books**: + in the bar of any page (or drop a file on it) adds an EPUB, checked on a card before it joins; edit details and covers, tag books, mark them private.
 - **Safe edits**: deletes go to a 30-day trash with Undo.
 - **Installable**, and the last 12 books you opened stay readable offline. `?` lists the keyboard shortcuts.
 
@@ -39,7 +39,7 @@ Comics (`/comics/`) work like the books: everyone signed in sees the series ther
 - **Files**: comics are matched to their issue (by ComicInfo.xml or filename) and written as CBZs with a ComicInfo.xml and a MetronInfo.xml (the original filename is kept in the notes), under `<Publisher>/<Series (Year)>/<Series> #001 (Year).cbz`. Adding one takes about a second; the background worker then converts its pages to WebP (about half the size) a few issues at a time.
 - **The reader**: one page, two-page spreads (the cover alone, wide pages alone) or one long scroll; fit to height or width; right to left for manga; tap, swipe or the arrow keys. Your page is saved, and the next issue is a tap away at the end.
 - **For admins**, a series' missing issues show greyed out, saying what each is waiting for; its menu finds it now, chooses a release, skips it or adds a file. The header says which issues are being got (Change), and ⋯ › Choose issues wants or skips several.
-- **Adding a comic**: + beside the search (or drop one on the page) takes one file and shows what it matched, in the same card a book gets, to check the series and number before it's added.
+- **Adding a comic**: the same +, which tells a comic from a book by its extension, shows what it matched, on the same card a book gets, to check the series and number before it's added.
 
 ## Getting books and comics (admins)
 

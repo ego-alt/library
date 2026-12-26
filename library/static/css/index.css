@@ -83,6 +83,7 @@ h2 { font-weight: 600; line-height: 1.3; }
     text-transform: uppercase;
 }
 .lib-bar__title a { color: var(--color-text-primary); text-decoration: none; }
+.lib-bar__title .icon { margin-right: var(--space-2); }
 .lib-bar__actions { display: flex; align-items: center; gap: var(--space-1); margin-right: -0.75rem; }
 
 /* The bar's icons: night mode and Downloads, quiet until hovered. */
@@ -604,8 +605,7 @@ h2 { font-weight: 600; line-height: 1.3; }
 .btn.danger-text:hover:not(:disabled),
 .float-menu > .danger-text:hover { color: var(--color-danger-hover); background: transparent; }
 
-/* Round, quiet icon buttons: the shelf's +, ⋯ on Downloads' rows, a card's ×. */
-.library-add,
+/* Round, quiet icon buttons: ⋯ on Downloads' rows, a card's ×. */
 .entry__more,
 .close-metadata,
 .close-login {
@@ -624,7 +624,6 @@ h2 { font-weight: 600; line-height: 1.3; }
     cursor: pointer;
     transition: transform 0.2s ease, background 0.15s ease, color 0.15s ease;
 }
-.library-add:hover, .library-add:focus-visible,
 .entry__more:hover, .entry__more:focus-visible,
 .close-metadata:hover,
 .close-login:hover {
@@ -861,7 +860,6 @@ h2 { font-weight: 600; line-height: 1.3; }
 /* The search box and, at its end, + to add files to this shelf. */
 .library-search-row { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 300px; max-width: 476px; }
 .library-search { position: relative; flex: 1; min-width: 0; }
-.library-add { flex: 0 0 auto; }
 .library-search > .icon {
     position: absolute;
     left: 0;   /* flush left, under the name */
@@ -959,7 +957,7 @@ h2 { font-weight: 600; line-height: 1.3; }
 .shelf-title[aria-expanded="true"]::after { transform: rotate(-90deg); }
 @media not all and (max-width: 640px) { .phone-only { display: none; } }
 @media (max-width: 640px) {
-    .wide-only, .library-add { display: none; }
+    .wide-only { display: none; }
     .library-toolbar { position: relative; z-index: 20; gap: 0; margin: 0; }
     .lib-bar { transition: background-color var(--dur-base) ease; }
     body:has(#shelfViews.is-open) .lib-bar { background: var(--color-bg-raised); }

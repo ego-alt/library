@@ -75,7 +75,7 @@ def test_every_page_renders(admin_client, saga, tmp_path, comic_dir):
 def test_empty_comics_page_says_what_to_do(admin_client, comic_dir):
     page = admin_client.get("/comics/").data.decode()
     # Getting is under the shelf's search now: the box is there even with nothing on the shelf.
-    assert "No series yet" in page and 'id="librarySearch"' in page and "attachShelfGet" in page and 'id="addComics"' in page
+    assert "No series yet" in page and 'id="librarySearch"' in page and "attachShelfGet" in page and 'id="addFile"' in page
     assert 'href="/downloads"' in page and 'href="/settings"' not in page and 'href="/get"' not in page
 
 

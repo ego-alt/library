@@ -32,7 +32,7 @@ const SHELL_ASSETS = [
     'static/css/base.css', 'static/css/tokens.css', 'static/css/controls.css', 'static/css/index.css',
     'static/css/comics.css', 'static/css/manage.css', 'static/css/settings.css', 'static/css/reader.css', 'static/css/comic_reader.css',
     'static/js/app_root.js', 'static/js/signed_out.js', 'static/js/darkmode.js', 'static/js/ui.js', 'static/js/main.js',
-    'static/js/pwa.js', 'static/js/comics.js', 'static/js/get.js', 'static/js/import.js', 'static/js/settings.js', 'static/js/reader.js', 'static/js/read_aloud.js', 'static/js/comic_reader.js',
+    'static/js/pwa.js', 'static/js/comics.js', 'static/js/get.js', 'static/js/book_fields.js', 'static/js/add.js', 'static/js/settings.js', 'static/js/reader.js', 'static/js/read_aloud.js', 'static/js/comic_reader.js',
     'static/vendor/jquery-3.6.0.min.js', 'static/fonts/inter/inter.css', 'static/fonts/inter/inter-latin.woff2', 'static/fonts/literata/literata.css', 'static/fonts/literata/literata-latin-wght-normal.woff2', 'static/fonts/literata/literata-latin-wght-italic.woff2',
     'static/icons.svg',
 ];

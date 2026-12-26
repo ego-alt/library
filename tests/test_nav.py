@@ -17,12 +17,22 @@ def test_readers_never_see_admin_links(standard_client, comic_dir, tmp_path, boo
         r = standard_client.get(path, follow_redirects=True)
         page = r.data.decode()
         assert r.status_code == 200, path
-        for link in ('href="/downloads"', 'id="settingsForm"', 'id="addComics"'):
+        for link in ('href="/downloads"', 'id="settingsForm"', 'application/epub+zip,.cbz'):
             assert link not in page, (path, link)
+
+
+def test_every_page_takes_books_and_comics_from_an_admin(admin_client):
+    for path in ["/", "/comics/", "/downloads", "/settings"]:
+        assert 'accept=".epub,application/epub+zip,.cbz' in admin_client.get(path).data.decode(), path
+
+
+def test_a_reader_adds_books_but_not_comics(standard_client):
+    for path in ["/", "/comics/"]:
+        assert 'accept=".epub,application/epub+zip"' in standard_client.get(path).data.decode(), path
 
 
 def test_a_shelf_s_bar_stands_in_for_its_toolbar_on_a_phone(standard_client, client, book):
     page = standard_client.get("/?view=reading").data.decode()
-    assert 'id="shelfSearch"' in page and 'id="shelfViews"' in page and '>Reading</button>' in page and 'aria-label="Add a book"' in page
+    assert 'id="shelfSearch"' in page and 'id="shelfViews"' in page and '>Reading</button>' in page
     empty = standard_client.get("/comics/").data.decode()
     assert 'id="shelfSearch"' not in empty and 'id="shelfFilter"' not in empty

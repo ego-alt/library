@@ -171,7 +171,6 @@ document.addEventListener('click', (e) => {
         case 'change-cover':   triggerCoverUpload(filename); break;
         case 'delete-book':    deleteBook(filename); break;
         case 'save-metadata':  saveMetadata(filename); break;
-        case 'save-new-book':  saveNewBook(); break;
     }
 });
 
@@ -338,39 +337,32 @@ function escapeHtml(s) {
     }[c]));
 }
 
-function generateMetadataHtml(data, isUpload = false) {
+function generateMetadataHtml(data) {
     const isAuth = window.isAuthenticated;
     const isAdmin = (window.currentUserRole || '') === 'admin';
-    // Admins can edit existing books; an uploader edits their own incoming book.
-    const editable = isAdmin || isUpload;
-
-    const ids = isUpload
-        ? { title: 'upload-metadata-title', author: 'upload-metadata-author' }
-        : { title: 'metadata-title', author: 'metadata-author' };
 
     // --- Header: title and author act as the panel's heading ---
     // A textarea so long titles wrap and stay readable; autoGrow sizes it.
-    const titleEl = editable
-        ? `<textarea id="${ids.title}" class="meta-title-input" rows="1"
+    const titleEl = isAdmin
+        ? `<textarea id="metadata-title" class="meta-title-input" rows="1"
                      placeholder="Untitled">${escapeHtml(data.title || '')}</textarea>`
-        : `<h2 id="${ids.title}" class="meta-title">${escapeHtml(data.title || 'Untitled')}</h2>`;
+        : `<h2 id="metadata-title" class="meta-title">${escapeHtml(data.title || 'Untitled')}</h2>`;
 
-    const authorEl = editable
-        ? `<input type="text" id="${ids.author}" class="meta-author-input"
+    const authorEl = isAdmin
+        ? `<input type="text" id="metadata-author" class="meta-author-input"
                   value="${escapeHtml(data.author_display || data.author || '')}" placeholder="Author"
                   data-raw="${escapeHtml(data.author || '')}" data-shown="${escapeHtml(data.author_display || data.author || '')}">`
-        : `<p id="${ids.author}" class="meta-author">${escapeHtml(data.author_display || data.author || 'Unknown author')}</p>`;
+        : `<p id="metadata-author" class="meta-author">${escapeHtml(data.author_display || data.author || 'Unknown author')}</p>`;
 
     // --- Cover: whoever can edit the book clicks it to choose a new one ---
-    // (an incoming book has no filename yet: its cover is applied once it's added)
-    const coverChange = editable
+    const coverChange = isAdmin
         ? `<button type="button" class="meta-cover__change" aria-label="Change cover"
-                   data-action="change-cover" data-filename="${isUpload ? '' : escapeHtml(data.filename)}">
+                   data-action="change-cover" data-filename="${escapeHtml(data.filename)}">
               <span class="meta-cover__label">${icon('camera')}<span>Change cover</span></span>
            </button>`
         : '';
     const cover = `
-        <figure class="meta-cover${editable ? ' meta-cover--editable' : ''}">
+        <figure class="meta-cover${isAdmin ? ' meta-cover--editable' : ''}">
             <span class="cover-blank" aria-hidden="true">${escapeHtml(data.title || '')}</span>
             <img id="cover-preview-image" src="${escapeHtml(data.cover || '')}" onerror="this.hidden = true" onload="this.hidden = false"
                  alt="Cover of ${escapeHtml(data.title || 'this book')}">
@@ -378,8 +370,8 @@ function generateMetadataHtml(data, isUpload = false) {
         </figure>
     `;
 
-    // --- Admin-only access toggle (admins, existing books) ---
-    const adminOnlyField = (isAdmin && !isUpload)
+    // --- Admin-only access toggle ---
+    const adminOnlyField = isAdmin
         ? `
             <label class="meta-field meta-checkbox-field">
                 <input type="checkbox" id="metadata-admin-only"
@@ -389,9 +381,9 @@ function generateMetadataHtml(data, isUpload = false) {
           `
         : '';
 
-    // --- Reading status (signed-in, existing books) ---
+    // --- Reading status (signed-in) ---
     const STATUSES = [['Unread', 'Unread'], ['In Progress', 'Reading'], ['Finished', 'Finished']];
-    const statusField = (isAuth && !isUpload)
+    const statusField = isAuth
         ? `
             <div class="meta-field">
                 <span class="meta-label" id="meta-status-label">Status</span>
@@ -404,7 +396,7 @@ function generateMetadataHtml(data, isUpload = false) {
           `
         : '';
 
-    // --- Tags (new uploads included) ---
+    // --- Tags ---
     const extraField = `
             <div class="meta-field">
                 <span class="meta-label">Tags</span>
@@ -419,31 +411,19 @@ function generateMetadataHtml(data, isUpload = false) {
           `;
 
     // --- Footer: timestamp on the left, actions on the right ---
-    const created = (!isUpload && data.created_at)
-        ? `<span class="meta-footer-info">Added ${escapeHtml(formatAddedDate(data.created_at))}</span>`
-        : `<span class="meta-footer-info">${isUpload && data.already_have ? 'You already have this book.' : ''}</span>`;
+    const created = `<span class="meta-footer-info">${data.created_at ? `Added ${escapeHtml(formatAddedDate(data.created_at))}` : ''}</span>`;
 
-    const downloadButton = !isUpload
-        ? `<a class="btn btn-ghost meta-download" href="${appUrl(`/download/${encodeURIComponent(data.filename)}`)}" download
-              title="Download the EPUB">${icon('download')}<span>Download</span></a>`
-        : '';
-    const deleteButton = (isAdmin && !isUpload)
+    const downloadButton = `<a class="btn btn-ghost meta-download" href="${appUrl(`/download/${encodeURIComponent(data.filename)}`)}" download
+              title="Download the EPUB">${icon('download')}<span>Download</span></a>`;
+    const deleteButton = isAdmin
         ? `<button type="button" class="delete-book-button btn btn-ghost danger-text"
                    data-action="delete-book" data-filename="${escapeHtml(data.filename)}">
               ${icon('trash-2')}<span>Delete</span>
            </button>`
         : '';
-    const saveLabel = isUpload ? 'Add to library' : 'Save';
     const saveButton = isAuth
-        ? (isUpload
-            ? `<button type="button" class="save-button btn btn-ghost"
-                       data-action="save-new-book">
-                  ${saveLabel}
-               </button>`
-            : `<button type="button" class="save-button btn btn-ghost"
-                       data-action="save-metadata" data-filename="${escapeHtml(data.filename)}">
-                  ${saveLabel}
-               </button>`)
+        ? `<button type="button" class="save-button btn btn-ghost"
+                   data-action="save-metadata" data-filename="${escapeHtml(data.filename)}">Save</button>`
         : '';
 
     return `
@@ -490,51 +470,13 @@ function showMetadata(filename) {
     $.get(appUrl(`/book_metadata/${urlSafe}`), function(data) {
         $('#metadataContent').html(generateMetadataHtml(data));
         $('#metadataOverlay').css('display', 'flex').fadeIn();
-        initializeTagInput('tags-input', 'tags-container', data.tags);
+        initializeTagInput(document.getElementById('tags-input'), document.getElementById('tags-container'), data.tags);
         snapshotPanel();
         focusFirstMetadataField();
     }).fail(function() {
         showToast("Couldn't open this book's details. Try again.", 'error');
     });
 }
-
-// The upload being reviewed in the panel: {upload_id, cover_path}. Closing the
-// panel without adding the book discards the staged file on the server.
-let pendingUpload = null;
-
-function showUploadMetadata(data) {
-    pendingCover = null;
-    rememberFocus();
-    pendingUpload = {upload_id: data.upload_id, cover_path: data.cover_path};
-    $('#metadataContent').html(generateMetadataHtml(data, true));
-    $('#metadataOverlay').css('display', 'flex').fadeIn();
-    initializeTagInput('tags-input', 'tags-container');
-    snapshotPanel();
-    focusFirstMetadataField();
-}
-
-function discardPendingUpload() {
-    if (!pendingUpload) return;
-    const id = pendingUpload.upload_id;
-    pendingUpload = null;
-    fetch(appUrl(`/upload_book/${id}`), {method: 'DELETE'}).catch(() => {});
-}
-
-// Grow a textarea to fit its text (titles wrap instead of scrolling sideways).
-function autoGrow(el) {
-    el.style.height = 'auto';
-    el.style.height = el.scrollHeight + 'px';
-}
-document.addEventListener('input', (e) => {
-    if (e.target.matches?.('.meta-title-input')) autoGrow(e.target);
-});
-// The title is a single logical line: Enter saves instead of adding a newline.
-document.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.matches?.('textarea.meta-title-input')) {
-        e.preventDefault();
-        document.querySelector('#metadataContent .save-button')?.click();
-    }
-});
 
 // Touch devices: focusing an input pops up the keyboard over half the sheet,
 // so only focus where there's a real keyboard already.
@@ -551,8 +493,7 @@ function focusFirstMetadataField() {
 }
 
 // Unsaved-changes guard. A snapshot of the panel's fields is taken when it
-// opens; closing with different values (or a pending cover, or an upload
-// that hasn't been added) asks first.
+// opens; closing with different values (or a pending cover) asks first.
 let _panelSnapshot = null;
 function panelState() {
     return JSON.stringify({
@@ -564,7 +505,7 @@ function panelState() {
 }
 function snapshotPanel() { _panelSnapshot = panelState(); refreshDirty(); }
 function panelIsDirty() {
-    return Boolean(pendingUpload) || Boolean(pendingCover)
+    return Boolean(pendingCover)
         || (_panelSnapshot !== null && panelState() !== _panelSnapshot);
 }
 // Save takes the main action's outline only once there's something to save.
@@ -581,35 +522,26 @@ function refreshDirty() {
 // Close from Esc, the backdrop or ×: ask first if something would be lost.
 function requestCloseMetadata() {
     if (!panelIsDirty()) return closeMetadataOverlay();
-    askToDiscard(document.querySelector('#metadataContent .meta-footer'), pendingUpload
-        ? {message: 'This book hasn’t been added yet.', discard: 'Discard book', onDiscard: closeMetadataOverlay}
-        : {message: 'You have unsaved changes.', discard: 'Discard changes', onDiscard: closeMetadataOverlay});
+    askToDiscard(document.querySelector('#metadataContent .meta-footer'),
+        {message: 'You have unsaved changes.', discard: 'Discard changes', onDiscard: closeMetadataOverlay});
 }
 
 function closeMetadataOverlay() {
     _panelSnapshot = null;
     document.querySelector('.discard-bar')?.remove();
     pendingCover = null;
-    discardPendingUpload();
     $('#metadataOverlay').fadeOut(150);
     restoreFocus();
 }
 
 // <== KEYBOARD + FOCUS ==>
-// "U" adds a book, Esc closes whatever panel is open ("/" is bindSearchBox's).
+// Esc closes whatever panel is open ("/" is bindSearchBox's, "U" add.js's).
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         if (document.querySelector('.discard-bar')) document.querySelector('.discard-bar').remove();
         else if ($('#metadataOverlay').is(':visible')) requestCloseMetadata();
         else if ($('#loginOverlay').is(':visible')) closeLoginDialog();
         return;
-    }
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
-    if ($('#metadataOverlay').is(':visible') || $('#loginOverlay').is(':visible')) return;
-    if (e.key.toLowerCase() === 'u' && window.isAuthenticated) {
-        e.preventDefault();
-        document.getElementById('fileUploadInput').click();
     }
 });
 
@@ -654,17 +586,10 @@ function saveMetadata(filename) {
     let author = $('#metadata-author').is('input') ? $('#metadata-author').val() : $('#metadata-author').text().trim();
     if (authorEl && authorEl.dataset.shown !== undefined && author === authorEl.dataset.shown) author = authorEl.dataset.raw;
 
-    // Include a tag that was typed but not yet confirmed with Enter.
-    const pendingTag = ($('#tags-input').val() || '').trim();
     const metadata = {
         title,
         author,
-        tags: [
-            ...Array.from($('#tags-container .tag')).map(tag =>
-                tag.textContent.replace(/×/g, '').trim()
-            ),
-            ...(pendingTag ? [pendingTag] : []),
-        ],
+        tags: $('#tags-input').length ? tagValues(document.getElementById('tags-input'), document.getElementById('tags-container')) : [],
     };
     const status = $('.meta-status [aria-checked="true"]').data('status');
     if (status) metadata.status = status;
@@ -758,18 +683,6 @@ function updateBookOnWall(filename, metadata) {
 
 // After a cover change, swap the new (versioned) thumbnail URL into the
 // book's card and into the mirror used to re-render the wall.
-// Upload a book's new cover; resolves to its {cover, thumb} urls, rejects with the reason.
-function sendCover(filename, file) {
-    const formData = new FormData();
-    formData.append('cover', file);
-    formData.append('filename', filename);
-    return fetch(appUrl('/update_cover'), {method: 'POST', body: formData})
-        .then(response => response.json().catch(() => ({})).then(data => {
-            if (!response.ok) throw data.error || "Couldn't change the cover. Try a JPG or PNG.";
-            return data;
-        }));
-}
-
 function updateCoverEverywhere(filename, urls) {
     const coverUrl = urls.thumb || urls.cover;
     const book = loadedBooks.find(b => b.filename === filename);
@@ -854,208 +767,7 @@ function readFilenameFromHref(href) {
     return i === -1 ? null : decodeURIComponent(href.slice(i + marker.length));
 }
 
-// <== FUNCTIONS FOR TAGGING ==>
-
-// Cache the user's tag list once per page load. invalidateTagsCache() forces a refresh.
-async function fetchUserTags() {
-    if (window._userTagsCache) return window._userTagsCache;
-    if (!window.isAuthenticated) {
-        window._userTagsCache = [];
-        return [];
-    }
-    try {
-        const r = await fetch(appUrl('/tags'));
-        window._userTagsCache = r.ok ? await r.json() : [];
-    } catch {
-        window._userTagsCache = [];
-    }
-    return window._userTagsCache;
-}
-
-function invalidateTagsCache() {
-    window._userTagsCache = null;
-}
-
-// Attaches a typeahead dropdown under `input`. Returns { handleKey, refresh }
-// so the surrounding keydown handler can defer to it for Enter / arrows / Esc.
-function attachTagAutocomplete(input, container) {
-    const dropdown = document.createElement('div');
-    dropdown.className = 'tag-suggestions';
-    dropdown.style.display = 'none';
-    input.insertAdjacentElement('afterend', dropdown);
-
-    let visible = [];
-    let highlight = -1;   // nothing picked until an arrow key moves to a suggestion
-
-
-    function render() {
-        dropdown.innerHTML = '';
-        if (visible.length === 0) {
-            dropdown.style.display = 'none';
-            return;
-        }
-        if (highlight >= visible.length) highlight = visible.length - 1;
-        visible.forEach((name, i) => {
-            const el = document.createElement('div');
-            el.className = 'tag-suggestion' + (i === highlight ? ' active' : '');
-            el.dataset.index = i;
-            el.textContent = name;
-            dropdown.appendChild(el);
-        });
-        dropdown.style.display = 'block';
-    }
-
-    async function refresh() {
-        const all = await fetchUserTags();
-        const query = input.value.trim().toLowerCase();
-        const taken = new Set(tagNames(container));
-        visible = all
-            .filter(name => !taken.has(name.toLowerCase()))
-            .filter(name => !query || name.toLowerCase().includes(query));
-        highlight = -1;
-        render();
-    }
-
-    function pick(idx) {
-        if (idx < 0 || idx >= visible.length) return;
-        addTag(visible[idx], container);
-        input.value = '';
-        refresh();
-    }
-
-    input.addEventListener('input', refresh);
-    input.addEventListener('focus', refresh);
-
-    dropdown.addEventListener('mousedown', (e) => {
-        // mousedown beats input-blur; lets us pick before the dropdown closes
-        const item = e.target.closest('.tag-suggestion');
-        if (item) {
-            e.preventDefault();
-            pick(parseInt(item.dataset.index, 10));
-        }
-    });
-
-    document.addEventListener('mousedown', (e) => {
-        if (e.target !== input && !dropdown.contains(e.target)) {
-            dropdown.style.display = 'none';
-        }
-    });
-
-    return {
-        refresh,
-        // Returns true if the key was consumed by the autocomplete.
-        handleKey(e) {
-            const open = dropdown.style.display !== 'none';
-            if (!open) return false;
-            if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                highlight = Math.min(visible.length - 1, highlight + 1);
-                render();
-                return true;
-            }
-            if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                highlight = Math.max(0, highlight - 1);
-                render();
-                return true;
-            }
-            if (e.key === 'Escape') {
-                dropdown.style.display = 'none';
-                return true;
-            }
-            if (e.key === 'Enter' && highlight >= 0) {
-                e.preventDefault();
-                pick(highlight);
-                return true;
-            }
-            return false;
-        },
-    };
-}
-
-function initializeTagInput(inputId, containerId, initialTags = []) {
-    const input = document.getElementById(inputId);
-    const container = document.getElementById(containerId);
-    if (!input || !container) return;
-
-    initialTags.forEach(tag => {
-        if (tag.trim()) addTag(tag.trim(), container);
-    });
-
-    const ac = attachTagAutocomplete(input, container);
-
-    input.addEventListener('keydown', function(e) {
-        // Let the autocomplete consume Enter/arrows/Escape first when it's open
-        if (ac.handleKey(e)) return;
-
-        if (e.key === 'Enter' || e.key === ',') {
-            e.preventDefault();
-            const value = this.value.trim();
-            if (value) {
-                addTag(value, container);
-                this.value = '';
-                ac.refresh();
-            }
-        } else if (e.key === 'Backspace' && !this.value) {
-            const tags = container.getElementsByClassName('tag');
-            if (tags.length) {
-                container.removeChild(tags[tags.length - 1]);
-                ac.refresh();
-            }
-        }
-    });
-}
-// The tags already in a tag box, lower-cased, for matching.
-function tagNames(container) {
-    return Array.from(container.getElementsByClassName('tag'))
-        .map(t => t.textContent.replace(/×/g, '').trim().toLowerCase());
-}
-
-function addTag(text, container) {
-    const cleanText = text.replace(/×/g, '').trim();
-    if (!cleanText) return;
-    if (tagNames(container).includes(cleanText.toLowerCase())) return;
-
-    // Build via DOM nodes so user-supplied tag text is never interpreted as HTML.
-    const tag = document.createElement('span');
-    tag.className = 'tag';
-    tag.appendChild(document.createTextNode(cleanText + ' '));
-
-    const removeBtn = document.createElement('button');
-    removeBtn.type = 'button';
-    removeBtn.className = 'remove-tag';
-    removeBtn.innerHTML = icon('x');
-    removeBtn.setAttribute('aria-label', `Remove tag ${cleanText}`);
-    removeBtn.addEventListener('click', () => tag.remove());
-    tag.appendChild(removeBtn);
-
-    container.appendChild(tag);
-}
-
-
 // <== FUNCTIONS FOR UPLOADING BOOKS AND COVERS ==>
-// <== ADDING BOOKS ==>
-// Stage the file, then review it in the panel before it's added.
-async function stageUpload(file) {
-    const formData = new FormData();
-    formData.append('file', file);
-    const response = await fetch(appUrl('/upload_book'), {method: 'POST', body: formData});
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || failureMessage(response.status));
-    return data;
-}
-
-async function confirmUpload(body) {
-    const response = await fetch(appUrl('/upload_book_metadata'), {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(body),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "Couldn't add the book. Try again.");
-    return data.book;
-}
-
 // Put a newly added book at the front of the library and flash it.
 function insertNewBook(book) {
     $('#emptyState').hide();
@@ -1071,73 +783,6 @@ function insertNewBook(book) {
         card.scrollIntoView({block: 'nearest', behavior: 'smooth'});
     }
 }
-
-async function handleFileUpload(files) {
-    const input = document.getElementById('fileUploadInput');
-    const list = Array.from(files || []).filter(f => f.name);
-    input.value = '';  // so choosing the same file again still triggers
-    if (!list.length) return;
-
-    // One at a time, so each book's details can be checked before it's added.
-    if (list.length > 1) {
-        showToast('Add books one at a time, so each can be checked.', 'error');
-        return;
-    }
-    const toast = showToast(`Reading ${list[0].name}…`, 'info', null, {sticky: true});
-    try {
-        const data = await stageUpload(list[0]);
-        dismissToast(toast);
-        showUploadMetadata(data);
-    } catch (err) {
-        dismissToast(toast);
-        showToast(navigator.onLine ? err.message
-            : "Upload didn't finish. Check your connection and try again.", 'error');
-    }
-}
-
-async function saveNewBook() {
-    if (!pendingUpload) return;
-    const field = id => {
-        const $el = $('#' + id);
-        return $el.is('input, textarea') ? $el.val() : $el.text().trim();
-    };
-    const pendingTag = ($('#tags-input').val() || '').trim();
-    const body = {
-        upload_id: pendingUpload.upload_id,
-        cover_path: pendingUpload.cover_path,
-        title: field('upload-metadata-title'),
-        author: field('upload-metadata-author'),
-        tags: [
-            ...Array.from($('#tags-container .tag')).map(t => t.textContent.replace(/×/g, '').trim()),
-            ...(pendingTag ? [pendingTag] : []),
-        ],
-    };
-    const button = $('.save-button');
-    button.text('Adding…').prop('disabled', true);
-    try {
-        const book = await confirmUpload(body);
-        pendingUpload = null;  // it's in the library now; nothing to discard
-        const newCover = pendingCover?.filename === '' ? pendingCover.file : null;
-        pendingCover = null;
-        closeMetadataOverlay();
-        insertNewBook(book);
-        showToast(`Added “${book.title}”`);
-        if (newCover) {
-            // The cover chosen while adding it: the book has a filename now.
-            try {
-                updateCoverEverywhere(book.filename, await sendCover(book.filename, newCover));
-            } catch (err) {
-                showToast(`Added, but the cover didn't change: ${err}`, 'error');
-            }
-        }
-    } catch (err) {
-        button.text('Add to library').prop('disabled', false);
-        showToast(err.message, 'error');
-    }
-}
-
-// Drop EPUBs anywhere on the library page to add them.
-if (window.isAuthenticated) enableDropZone(document.getElementById('dropZone'), files => handleFileUpload(files));
 
 // Function to trigger the cover upload dialog
 function triggerCoverUpload(filename) {

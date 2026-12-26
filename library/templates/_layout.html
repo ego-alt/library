@@ -33,39 +33,33 @@
     {% block styles %}{% endblock %}
 </head>
 <body{% block body_attrs %}{% endblock %}>
-    {# A slim paper bar: the name on the left; on the right three quiet icons:
-       the other shelf, night mode, and for admins Downloads (with Settings at
-       its foot). #}
+    {# A slim paper bar. On the left, where you are: the shelf, or the way back
+       to it from the pages inside. On the right the same quiet icons
+       everywhere: add a file, the switch to the other shelf, night mode, and
+       for admins Downloads (with Settings beside it). #}
+    {% macro bar_link(name, glyph, url, current=False, count=0) %}<a class="btn btn-ghost bar-icon" href="{{ url }}"{% if current %} aria-current="page"{% endif %} aria-label="{{ name }}{% if count %}, {{ count }} downloading{% endif %}" title="{{ name }}">{{ icon(glyph) }}{% if count %}<span class="bar-icon__dot" aria-hidden="true"></span>{% endif %}</a>{% endmacro %}
+    {% set books_url, comics_url = url_for('index_routes.index'), url_for('comics.index') %}
     <header class="lib-bar">
         <div class="lib-bar__inner container">
             <h1 class="lib-bar__title">
-                <a{% if shelf_filter %} class="wide-only"{% endif %} href="{{ url_for('index_routes.index') }}">Shelves</a>
+                {% if shelf == 'series' %}
+                <a href="{{ comics_url }}" title="Back to Comics">{{ icon('arrow-left') }}Comics</a>
+                {% elif shelf in ('downloads', 'settings') %}
+                <a href="{{ books_url }}" title="Back to the shelves">{{ icon('arrow-left') }}Shelves</a>
+                {% else %}
+                <a{% if shelf_filter %} class="wide-only"{% endif %} href="{{ books_url }}">Shelves</a>
                 {% if shelf_filter %}<button type="button" class="shelf-title phone-only" id="shelfFilter" aria-expanded="false" aria-controls="shelfViews">{{ current_view|capitalize }}</button>{% endif %}
+                {% endif %}
             </h1>
             <div class="lib-bar__actions">
-                {% if shelf_add %}<button type="button" class="btn btn-ghost bar-icon phone-only" onclick="document.getElementById('{{ shelf_add.input }}').click()" aria-label="{{ shelf_add.label }}" title="{{ shelf_add.label }}">{{ icon('plus') }}</button>{% endif %}
                 {% if current_user.is_authenticated %}
-                {# The other shelf, as one quiet icon (like night mode): on
-                   Books it shows comics, on Comics a book. Inside a comic
-                   series it's the way back to the comics instead. #}
-                {% if shelf == 'series' %}
-                <a class="btn btn-ghost bar-icon" href="{{ url_for('comics.index') }}" aria-label="Back to Comics" title="Back to Comics">
-                    {{ icon('arrow-left') }}
-                </a>
-                {% elif shelf == 'comics' %}
-                <a class="btn btn-ghost bar-icon" href="{{ url_for('index_routes.index') }}" aria-label="Books" title="Books">
-                    {{ icon('book-open') }}
-                </a>
-                {% else %}
-                <a class="btn btn-ghost bar-icon" href="{{ url_for('comics.index') }}" aria-label="Comics" title="Comics">
-                    {{ icon('book-image') }}
-                </a>
-                {% endif %}
+                <button type="button" class="btn btn-ghost bar-icon" id="addFile" aria-label="Add a book{{ ' or comic' if is_admin }}" title="Add a book{{ ' or comic' if is_admin }} (U)">{{ icon('plus') }}</button>
+                {{ bar_link('Books', 'book-open', books_url) if shelf in ('comics', 'series') else bar_link('Comics', 'book-image', comics_url) }}
                 {% endif %}
                 {% block bar_actions %}{% endblock %}
                 <button type="button" class="btn btn-ghost bar-icon" onclick="toggleDarkMode()" aria-label="Night mode" title="Night mode"><span id="dark-mode-icon" class="icon-slot">{{ icon('moon') }}</span></button>
                 {% if is_admin %}
-                <a class="btn btn-ghost bar-icon" href="{{ url_for('downloads.downloads_page') }}"{% if shelf == 'downloads' %} aria-current="page"{% endif %} aria-label="Downloads{% if downloads_count %}, {{ downloads_count }} downloading{% endif %}" title="Downloads">{{ icon('clock-arrow-down') }}{% if downloads_count %}<span class="bar-icon__dot" aria-hidden="true"></span>{% endif %}</a>
+                {{ bar_link('Downloads', 'clock-arrow-down', url_for('downloads.downloads_page'), shelf in ('downloads', 'settings'), downloads_count) }}
                 {% endif %}
             </div>
         </div>
@@ -76,6 +70,12 @@
 
     <script src="{{ url_for('static', filename='js/darkmode.js') }}"></script>
     <script src="{{ url_for('static', filename='js/ui.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/book_fields.js') }}"></script>
+    {% if current_user.is_authenticated %}
+    <input type="file" id="addFileInput" accept=".epub,application/epub+zip{% if is_admin %},.cbz,.cbr,.cb7,.zip,.rar,.7z{% endif %}" hidden>
+    <div class="drop-zone" id="dropZone" hidden><p>Drop a book{{ ' or comic' if is_admin }} to add it</p></div>
+    <script src="{{ url_for('static', filename='js/add.js') }}"></script>
+    {% endif %}
     {% block scripts %}{% endblock %}
     {% block offline %}{% endblock %}
 </body>
