@@ -66,6 +66,8 @@ summary.entry::-webkit-details-marker { display: none; }
     box-shadow: 0 24px 32px -20px var(--color-shadow);
     transition: opacity var(--dur-base) ease;
 }
+/* At night, a pass of yellow highlighter, with the quiet text lifted to stay clear on it. */
+.dark-mode .entry-group > details > :not(summary) { --color-text-muted: #ada18b; background: rgba(255, 222, 120, 0.07); }
 @starting-style { .entry-group > details[open] > :not(summary) { opacity: 0; } }
 .entry-group:has(> details[open]), details[open] .entries > li:last-child { border-bottom-color: transparent; }
 details > .entries > li:first-child, .settings-group > :is(.setting, .connection__foot) { border-top: var(--rule); }
