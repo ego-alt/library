@@ -18,6 +18,7 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required
+from sqlalchemy.orm import selectinload
 from werkzeug.utils import secure_filename
 
 from .. import settings
@@ -25,7 +26,12 @@ from ..access import is_admin, json_admin_required, json_login_required
 from ..downloads import clients, schedule
 from ..downloads.models import DOWNLOADED, SKIPPED, SNATCHED, WANTED, set_wanted
 from ..models import db
-from ..routes._helpers import versioned_response
+from ..routes._helpers import (
+    VIEW_ALL,
+    VIEW_READING,
+    requested_view,
+    versioned_response,
+)
 from ..thumbnails import cached_thumbnail
 from . import (
     archive,
@@ -55,17 +61,11 @@ def comic_date(value) -> str:
 
 
 def _series_or_404(series_id: int) -> ComicSeries:
-    series = db.session.get(ComicSeries, series_id)
-    if series is None:
-        abort(404, description="Series not found")
-    return series
+    return db.get_or_404(ComicSeries, series_id, description="Series not found")
 
 
 def _issue_or_404(issue_id: int) -> ComicIssue:
-    issue = db.session.get(ComicIssue, issue_id)
-    if issue is None:
-        abort(404, description="Issue not found")
-    return issue
+    return db.get_or_404(ComicIssue, issue_id, description="Issue not found")
 
 
 def _progress_by_issue(issue_ids) -> dict:
@@ -135,12 +135,11 @@ def _shelf() -> list[dict]:
     """The wall: every series you can read, what you're partway through first."""
     admin = is_admin()
     progress = {p.issue_id: p for p in ComicProgress.query.filter_by(user_id=current_user.id)}
-    cards = [_series_card(s, progress) for s in ComicSeries.query.order_by(ComicSeries.name) if admin or s.issues_with_files]
+    issues = selectinload(ComicSeries.issues).defer(ComicIssue.description)
+    shown = ComicSeries.query.options(issues).order_by(ComicSeries.name)
+    cards = [_series_card(s, progress) for s in shown if admin or s.issues_with_files]
     reading = sorted((c for c in cards if c["line"].startswith("#")), key=lambda c: c["last"], reverse=True)
     return reading + [c for c in cards if c not in reading]
-
-
-VIEWS = ("all", "unread", "reading", "finished")
 
 
 @comics_blueprint.get("/")
@@ -151,9 +150,7 @@ def index():
     something, else on everything (?view= picks).
     Under All, what you're partway through comes first, then A–Z."""
     cards = _shelf()
-    view = request.args.get("view") or request.cookies.get("shelf_view_comics")
-    if view not in VIEWS:
-        view = "reading" if any(c["state"] == "reading" for c in cards) else "all"
+    view = requested_view("comics") or (VIEW_READING if any(c["state"] == VIEW_READING for c in cards) else VIEW_ALL)
     return _page("index.html", cards=cards, current_view=view)
 
 
@@ -169,7 +166,7 @@ def _downloads_ready() -> bool:
     """Whether anything can download issues: an indexer and a client. Without
     them, what's wanted, finding and choosing releases mean nothing, so the
     series page doesn't offer them."""
-    return bool(settings.get("indexers")) and bool(settings.get("sabnzbd").get("url") or settings.get("qbittorrent").get("url"))
+    return bool(settings.get("indexers")) and any(clients.can_download(p) for p in ("usenet", "torrent"))
 
 
 @comics_blueprint.get("/read/<int:issue_id>")
@@ -422,7 +419,7 @@ def upload_issue_file(issue_id):
     upload = request.files.get("file")
     if upload is None or not names.is_comic_file(upload.filename or ""):
         return jsonify({"error": "Choose a CBZ, CBR or CB7 file."}), 400
-    folder = os.path.join(files.comic_dir(), "_staged", "uploads")
+    folder = os.path.join(files.staged_dir(), "uploads")
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, secure_filename(upload.filename) or "upload.cbz")
     upload.save(path)

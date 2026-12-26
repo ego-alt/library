@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from typing import Any
 
-from flask import current_app, make_response, url_for
+from flask import current_app, make_response, request, url_for
 
 from ..epub.structure import spine_chapter_sizes
 from ..epub.style import book_style_subset
@@ -11,6 +11,20 @@ from ..extensions import cache
 from ..images import COVER_STYLE
 from ..models import Book, Bookmark, BookProgressChoice, Tag, book_tags, db
 from ..utils import display_author
+
+# A shelf's tabs, by reading status.
+VIEW_ALL = "all"
+VIEW_UNREAD = "unread"
+VIEW_READING = "reading"
+VIEW_FINISHED = "finished"
+SHELF_VIEWS = (VIEW_ALL, VIEW_UNREAD, VIEW_READING, VIEW_FINISHED)
+
+
+def requested_view(shelf: str) -> str | None:
+    """?view=, else the tab this shelf was last on (rememberShelfView in ui.js
+    keeps it in a cookie), else None."""
+    view = request.args.get("view") or request.cookies.get(f"shelf_view_{shelf}")
+    return view if view in SHELF_VIEWS else None
 
 
 def book_status(book_id: int, user_id: int) -> str:

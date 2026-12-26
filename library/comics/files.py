@@ -31,6 +31,11 @@ def comic_dir() -> str:
     return current_app.config["COMIC_DIR"]
 
 
+def staged_dir() -> str:
+    """Where files added by hand wait until they're filed."""
+    return os.path.join(comic_dir(), "_staged")
+
+
 def abs_path(issue: ComicIssue) -> str:
     return os.path.join(comic_dir(), issue.filename)
 
@@ -131,22 +136,37 @@ def import_file(src: str, issue: ComicIssue, *, remove_source: bool = True) -> C
     return issue
 
 
+# Files (path, size, mtime) with nothing left to convert, a page that can't be
+# read included, so the worker doesn't open or copy them again.
+_settled: set[tuple[str, int, int]] = set()
+
+
 def convert_next(limit: int = 3, pause: float = 0.05) -> tuple[int, bool]:
     """Convert up to `limit` issues whose pages aren't all WebP yet. Returns
     (how many were converted, whether more are waiting)."""
     done = 0
     for issue in ComicIssue.query.filter(ComicIssue.filename.isnot(None)).order_by(ComicIssue.added_at.desc()):
         path = abs_path(issue)
-        if not os.path.isfile(path) or not archive.needs_webp(path):
+        try:
+            stat = os.stat(path)
+        except OSError:
+            continue
+        version = (path, stat.st_size, stat.st_mtime_ns)
+        if version in _settled:
+            continue
+        if not archive.needs_webp(path):
+            _settled.add(version)
             continue
         if done == limit:
             return done, True
         filename = issue.filename
-        if archive.convert_pages(path, pause=pause):
-            db.session.refresh(issue)
-            if issue.filename == filename:
-                issue.file_size = os.path.getsize(path)
-                db.session.commit()
+        if not archive.convert_pages(path, pause=pause):
+            _settled.add(version)
+            continue
+        db.session.refresh(issue)
+        if issue.filename == filename:
+            issue.file_size = os.path.getsize(path)
+            db.session.commit()
         done += 1
     return done, False
 

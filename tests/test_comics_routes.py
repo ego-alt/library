@@ -340,3 +340,18 @@ def test_downloads_lists_wanted_comics_by_series(admin_client, saga):
     admin_client.post("/comics/api/issues/bulk", json={"ids": ids, "status": "wanted"})
     wanted = admin_client.get("/api/downloads").get_json()["wanted_comics"]
     assert wanted == [{"series_id": saga.id, "series": "Saga (2012)", "numbers": ["1", "2"], "searched_at": None}]
+
+
+def test_the_shelf_reads_every_series_issues_at_once(app, standard_client):
+    from sqlalchemy import event
+
+    def queries():
+        seen = []
+        event.listen(db.engine, "before_cursor_execute", listener := lambda *a: seen.append(a[2]))
+        assert standard_client.get("/comics/?view=all").status_code == 200
+        event.remove(db.engine, "before_cursor_execute", listener)
+        return sum("FROM comic_issue" in q for q in seen)
+
+    db.session.add_all(ComicSeries(provider="local", provider_id=n, name=n, monitor="none") for n in "abcde")
+    db.session.commit()
+    assert queries() == 1

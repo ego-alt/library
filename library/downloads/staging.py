@@ -83,13 +83,9 @@ def _file_issue(path: str, issue):
     return jsonify(issue_json(issue))
 
 
-def _staged_dir() -> str:
-    return os.path.join(comic_files.comic_dir(), "_staged")
-
-
 def _staged_path(name: str) -> str:
     """A staged file by its "<token>/<name>"; refuses anything else."""
-    folder = os.path.realpath(_staged_dir())
+    folder = os.path.realpath(comic_files.staged_dir())
     path = os.path.realpath(os.path.join(folder, name or ""))
     if not path.startswith(folder + os.sep) or os.path.dirname(path) == folder or not os.path.isfile(path):
         abort(404, description="That file has gone; choose it again.")
@@ -107,7 +103,7 @@ def import_stage():
     if upload is None or not names.is_comic_file(upload.filename or ""):
         return jsonify({"error": "Choose a CBZ, CBR or CB7 file."}), 400
     # Its own folder, so the file keeps the name matching reads.
-    folder = _staged_dir()
+    folder = comic_files.staged_dir()
     token_dir = os.path.join(folder, secrets.token_hex(6))
     os.makedirs(token_dir, exist_ok=True)
     path = os.path.join(token_dir, names.safe_filename(os.path.basename(upload.filename)))

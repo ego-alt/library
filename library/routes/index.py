@@ -37,7 +37,16 @@ from ..models import (
 )
 from ..thumbnails import cached_thumbnail
 from ..utils import book_progress, display_author
-from ._helpers import book_card, chapter_sizes, versioned_response
+from ._helpers import (
+    VIEW_ALL,
+    VIEW_FINISHED,
+    VIEW_READING,
+    VIEW_UNREAD,
+    book_card,
+    chapter_sizes,
+    requested_view,
+    versioned_response,
+)
 
 index_blueprint = Blueprint("index_routes", __name__)
 
@@ -46,12 +55,6 @@ BOOKS_PER_LOAD = 24
 MAX_BOOKS_PER_LOAD = 100
 
 
-# Library views, by reading status.
-VIEW_ALL = "all"
-VIEW_UNREAD = "unread"
-VIEW_READING = "reading"
-VIEW_FINISHED = "finished"
-VIEWS = (VIEW_ALL, VIEW_UNREAD, VIEW_READING, VIEW_FINISHED)
 # Views ordered by when you last read, most recent first.
 _LAST_READ_VIEWS = (VIEW_READING, VIEW_FINISHED)
 
@@ -199,13 +202,6 @@ def count_books(filters=None, view=VIEW_ALL):
     return query.count()
 
 
-def _requested_view(default=VIEW_ALL):
-    """?view=, else the tab you were last on (remembered in a cookie by
-    main.js), else `default`."""
-    view = request.args.get("view") or request.cookies.get("shelf_view_books")
-    return view if view in VIEWS else default
-
-
 def _has_books_in_progress() -> bool:
     if not current_user.is_authenticated:
         return False
@@ -217,12 +213,11 @@ def index():
     """Render the initial page with the first batch of book covers. It opens
     on the tab you were last on; the first time, on what you're reading when
     there's something in progress, else on everything. ?view= picks."""
-    view = _requested_view(VIEW_READING if _has_books_in_progress() else VIEW_ALL)
+    view = requested_view("books") or (VIEW_READING if _has_books_in_progress() else VIEW_ALL)
     images = get_covers(0, BOOKS_PER_LOAD, view=view)
     total = count_books(view=view)
     return render_template(
         "index.html",
-        page_size=BOOKS_PER_LOAD,
         images=images,
         current_view=view,
         total_books=total,
@@ -257,7 +252,7 @@ def load_more(offset):
         filters = _requested_filters()
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
-    view = _requested_view()
+    view = requested_view("books") or VIEW_ALL
     limit = min(max(request.args.get("limit", BOOKS_PER_LOAD, type=int), 1), MAX_BOOKS_PER_LOAD)
     images = get_covers(offset, limit, filters, view=view)
     response = jsonify(images)
@@ -275,6 +270,20 @@ def _snap_width(width):
     if not width:
         return None
     return next((w for w in THUMB_WIDTHS if width <= w), THUMB_WIDTHS[-1])
+
+
+def _full_cover(book: Book, mtime: int) -> bytes:
+    """A book's cover from its EPUB, or a typographic one when it has none we can use."""
+    cache_key = f"cover:{book.id}:{mtime}.{COVER_STYLE}"
+    cover_bytes = cache.get(cache_key)
+    if cover_bytes is None:
+        try:
+            cover_bytes = read_epub_cover(book.path, book.cover_path)
+        except Exception as e:
+            current_app.logger.info(f"No usable cover in {book.filename}: {e}")
+            cover_bytes = fallback_cover_svg(book.title, display_author(book.author))
+        cache.set(cache_key, cover_bytes, timeout=86400)
+    return cover_bytes
 
 
 @index_blueprint.route("/cover/<filename>")
@@ -297,23 +306,14 @@ def cover(filename):
     if request.if_none_match.contains(etag):
         return "", 304
 
-    cache_key = f"cover:{book.id}:{mtime}.{COVER_STYLE}"
-    cover_bytes = cache.get(cache_key)
-    if cover_bytes is None:
+    if width:
         try:
-            cover_bytes = read_epub_cover(book.path, book.cover_path)
+            thumbnail = cached_thumbnail(str(book.id), mtime, width, lambda: _full_cover(book, mtime))
+            return versioned_response(thumbnail, "image/webp", etag, public=True)
         except Exception as e:
-            current_app.logger.info(f"No usable cover in {book.filename}: {e}")
-            cover_bytes = fallback_cover_svg(book.title, display_author(book.author))
-        cache.set(cache_key, cover_bytes, timeout=86400)
-
-    mimetype = image_mimetype(cover_bytes, book.cover_path)
-    if width and mimetype != "image/svg+xml":
-        try:
-            cover_bytes, mimetype = cached_thumbnail(str(book.id), mtime, width, lambda: cover_bytes), "image/webp"
-        except Exception as e:
-            current_app.logger.warning(f"Could not thumbnail cover of {book.filename}: {e}")
-    return versioned_response(cover_bytes, mimetype, etag, public=True)
+            current_app.logger.info(f"Could not thumbnail cover of {book.filename}: {e}")
+    cover_bytes = _full_cover(book, mtime)
+    return versioned_response(cover_bytes, image_mimetype(cover_bytes, book.cover_path), etag, public=True)
 
 
 @index_blueprint.route("/download/<filename>")

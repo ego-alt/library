@@ -161,3 +161,15 @@ def test_the_worker_converts_added_issues_to_webp(app, comic_dir, tmp_path, seri
     assert files.convert_next() == (1, False)
     assert not archive.needs_webp(files.abs_path(issue)) and issue.file_size != size
     assert files.convert_next() == (0, False)
+
+
+def test_the_worker_tries_an_unreadable_page_once(app, comic_dir, tmp_path, series, monkeypatch):
+    src = make_cbz(tmp_path / "Saga 001 (2012).cbz", pages=0)
+    with zipfile.ZipFile(src, "a") as zf:
+        zf.writestr("page1.png", b"not a picture")
+    files.import_file(str(src), series.issues[0])
+    tries = []
+    convert = archive.convert_pages
+    monkeypatch.setattr(archive, "convert_pages", lambda path, pause=0.0: tries.append(path) or convert(path, pause=pause))
+    assert files.convert_next() == files.convert_next() == (0, False)
+    assert len(tries) == 1
