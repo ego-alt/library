@@ -5,6 +5,7 @@ finished download's files become issues."""
 import logging
 
 from flask import url_for
+from sqlalchemy.orm import joinedload
 
 from ..downloads import indexers, pipeline
 from ..downloads.models import KIND_COMIC, WANTED, Download
@@ -66,7 +67,7 @@ def _query_name(series: ComicSeries) -> str:
 
 def wanted_issues() -> list[ComicIssue]:
     """Wanted issues that are out, newest first."""
-    issues = ComicIssue.query.filter_by(status=WANTED).all()
+    issues = ComicIssue.query.options(joinedload(ComicIssue.series)).filter_by(status=WANTED).all()
     return sorted((i for i in issues if i.released), key=lambda i: i.release_date or i.added_at.date(), reverse=True)
 
 

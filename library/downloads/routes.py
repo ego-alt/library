@@ -320,10 +320,11 @@ def activity():
     active = Download.query.filter(Download.status.in_(DL_ACTIVE)).order_by(Download.created_at.desc()).all()
     finished = Download.query.filter(~Download.status.in_(DL_ACTIVE)).order_by(Download.updated_at.desc()).limit(100).all()
     # Failures that still need you: the last try for something still wanted.
-    latest = {}
-    for d in Download.query.order_by(Download.created_at.desc()):
-        latest.setdefault((d.kind, d.issue_id or d.book_request_id), d.id)
-    attention = [d for d in finished if d.status == DL_FAILED and d.item is not None and d.item.status == WANTED and latest.get((d.kind, d.issue_id or d.book_request_id)) == d.id]
+    attention = [
+        d for d in finished
+        if d.status == DL_FAILED and d.item is not None and d.item.status == WANTED
+        and d is max(d.item.downloads, key=lambda other: other.created_at)
+    ]
     worker = schedule.status()
     failed_jobs = [job for job in schedule.JOBS if worker.get(job) and not worker[job].get("ok", True)]
     wanted = BookRequest.query.filter_by(status=WANTED).order_by(BookRequest.created_at.desc()).limit(50).all()
