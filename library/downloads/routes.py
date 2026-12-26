@@ -28,7 +28,6 @@ from ..books import openlibrary
 from ..books import requests as book_requests
 from ..books.models import BookRequest
 from ..comics import downloads as comic_downloads
-from ..comics import files as comic_files
 from ..comics import providers
 from ..comics.models import ComicIssue, ComicSeries
 from ..comics.serialize import issue_json
