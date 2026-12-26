@@ -1,4 +1,4 @@
-"""Settings, for admins (the Settings card at the foot of Downloads): where
+"""Settings, for admins (the tab beside Downloads): where
 to search and download (shared by books and comics), and how comics are
 looked up and written. This is their JSON API."""
 
@@ -11,8 +11,18 @@ from ..downloads import clients, indexers
 
 settings_blueprint = Blueprint("settings", __name__)
 
+
 def _merge_secret(new, old):
     return old if settings.is_masked(new) else new
+
+
+def _saved_indexer(indexer, saved):
+    """The saved indexer this one was, so its key survives a new name or address."""
+    for keys in (("name", "url"), ("url",), ("name",)):
+        for old in saved:
+            if all(old.get(k) == indexer.get(k) for k in keys):
+                return old
+    return {}
 
 
 @settings_blueprint.get("/api/settings")
@@ -31,12 +41,11 @@ def put_settings():
         if key in data:
             data[key] = _merge_secret(data[key], current[key])
     if "indexers" in data:
-        old = {(i.get("name"), i.get("url")): i for i in current["indexers"]}
         cleaned = []
         for indexer in data["indexers"]:
             if not (indexer.get("url") or "").strip():
                 continue
-            previous = old.get((indexer.get("name"), indexer.get("url")), {})
+            previous = _saved_indexer(indexer, current["indexers"])
             cleaned.append({
                 "name": (indexer.get("name") or "").strip() or indexer["url"],
                 "kind": "torznab" if indexer.get("kind") == "torznab" else "newznab",
@@ -74,9 +83,8 @@ def test_settings():
             providers.Metron(values.get("metron_username", ""), _merge_secret(values.get("metron_password", ""), current["metron_password"])).search_series("batman")
             message = "Metron answered."
         elif what == "indexer":
-            saved = {(i.get("name"), i.get("url")): i for i in current["indexers"]}
             indexer = {"categories": indexers.COMICS_CATEGORY, **values}
-            indexer["api_key"] = _merge_secret(values.get("api_key", ""), saved.get((values.get("name"), values.get("url")), {}).get("api_key", ""))
+            indexer["api_key"] = _merge_secret(values.get("api_key", ""), _saved_indexer(values, current["indexers"]).get("api_key", ""))
             message = indexers.test(indexer)
         elif what == "sabnzbd":
             message = clients.SABnzbd({**values, "api_key": _merge_secret(values.get("api_key", ""), current["sabnzbd"].get("api_key", ""))}).test()

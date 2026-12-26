@@ -218,6 +218,11 @@ def test_settings_keep_masked_secrets(admin_client, comic_dir):
     # Saving again with the masked key keeps the real one.
     admin_client.put("/api/settings", json=saved)
     assert settings.get("indexers")[0]["api_key"] == "secret-key-123"
+    # So does giving the indexer another name.
+    saved["indexers"][0]["name"] = "Another name"
+    admin_client.put("/api/settings", json=saved)
+    assert settings.get("indexers")[0]["name"] == "Another name"
+    assert settings.get("indexers")[0]["api_key"] == "secret-key-123"
 
 
 def test_search_without_indexers_says_so(admin_client, saga):
