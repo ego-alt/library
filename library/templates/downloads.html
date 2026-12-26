@@ -23,7 +23,7 @@
 {% endmacro %}
 <section class="section" id="wanted" data-can-search="{{ '1' if can_search else '' }}">
     <div class="section__head">
-        <h2 class="section__title">Wanted{% if can_search and (wanted_books or wanted_comics) %} · every {{ search_every ~ ' hours' if search_every != 1 else 'hour' }}{% endif %}</h2>
+        <h2 class="section__title">Wanted</h2>
         {% if can_search and (wanted_books or wanted_comics) %}<button type="button" class="btn" data-action="search-all">Find now</button>{% endif %}
     </div>
     {% if wanted_books or wanted_comics %}

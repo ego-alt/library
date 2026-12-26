@@ -93,5 +93,5 @@ def test_settings():
         else:
             return jsonify({"error": "Nothing to test here."}), 400
     except (providers.ProviderError, indexers.IndexerError, clients.ClientError) as e:
-        return jsonify({"error": str(e)}), 502
+        return jsonify({"error": str(e).replace(" in Settings.", ".")}), 502   # you're in Settings
     return jsonify(about)

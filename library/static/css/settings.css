@@ -2,13 +2,19 @@
  * name on the left, its value on the right, edited in place. */
 
 .settings .section { scroll-margin-top: var(--space-4); }
-.settings .entry__title { flex: 1; line-height: 36px; color: var(--color-text-secondary); }
-.settings details[open] > summary .entry__title { color: var(--color-text-primary); }
-.entry__state { font-size: var(--text-sm); font-variant: normal; letter-spacing: 0; text-transform: none; }
+.settings .entry { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; align-content: center; align-items: baseline; min-height: 42px; }
+@media not all and (max-width: 640px) { .settings .entry { grid-template-columns: 12em minmax(0, 1fr) auto; } }
+.entry__title:has(+ .entry__does:empty) { grid-column: span 2; }
+.entry__does:empty { display: none; }
+.entry__does { overflow: hidden; color: var(--color-text-secondary); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
+.settings .entries > li > .setting { min-height: 42px; }
+.settings .entries > li > .setting > .setting__name { font-weight: 600; color: var(--color-text-primary); }
+.is-unset .entry__title { color: var(--color-text-muted); }
 
 .setting { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; margin: 0; cursor: pointer; }
 .setting__name { flex: none; color: var(--color-text-secondary); }
-.settings-group .setting, .connection__foot { min-height: 40px; }
+.settings-group .setting, .connection__foot { min-height: 38px; }
+.settings-group .setting__name { color: var(--color-text-muted); font-size: var(--text-sm); }
 .setting:focus-within .setting__name { color: var(--color-accent); }
 .setting__value {
     flex: 1;
@@ -19,7 +25,7 @@
     background-color: transparent;
     color: var(--color-text-primary);
     font-family: inherit;
-    font-size: var(--text-base);
+    font-size: var(--text-sm);
     text-align: right;
     text-overflow: ellipsis;
 }
@@ -28,10 +34,10 @@
 select.setting__value { flex: none; margin-left: auto; padding-right: 0 !important; background-image: none; text-align-last: right; }
 .setting__value[type="number"] { -moz-appearance: textfield; appearance: textfield; font-variant-numeric: tabular-nums; }
 .setting__value::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.setting__unit { margin-left: calc(-1 * var(--space-2)); color: var(--color-text-muted); }
+.setting__unit { margin-left: calc(-1 * var(--space-2)); color: var(--color-text-muted); font-size: var(--text-sm); }
 .setting__value:placeholder-shown + .setting__unit { display: none; }   /* "no limit", not "no limit MB" */
 .setting input[type="checkbox"] { appearance: none; width: auto; height: auto; margin-left: auto; border: 0; background: none; cursor: pointer; }
-.setting input[type="checkbox"]::before { content: "No"; position: static; transform: none; width: auto; height: auto; background: none; color: var(--color-text-muted); font-size: var(--text-base); }
+.setting input[type="checkbox"]::before { content: "No"; position: static; transform: none; width: auto; height: auto; background: none; color: var(--color-text-muted); font-size: var(--text-sm); }
 .setting input[type="checkbox"]:checked::before { content: "Yes"; color: var(--color-text-primary); }
 /* Release words: a book's tags, as plain words. */
 .setting .tag-input-container { flex: 1; justify-content: flex-end; gap: 0 var(--space-2); min-height: 0; padding: var(--space-1) 0; border: 0; background: none; }
@@ -41,8 +47,8 @@ select.setting__value { flex: none; margin-left: auto; padding-right: 0 !importa
 .setting .tag-input-container input:focus { width: 6em; }
 .setting .tag-suggestions { left: auto; min-width: 10em; }
 .connection__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
-.connection__foot .btn { flex: none; min-height: 40px; padding: 0; border: 0; font-size: var(--text-sm); }
-.connection__answer, .connection__signup { flex: 1; min-width: 0; margin: 0; padding: 6px 0; overflow-wrap: anywhere; color: var(--color-text-muted); font-size: var(--text-sm); }
+.connection__foot .btn { flex: none; min-height: 36px; padding: 0; border: 0; font-size: var(--text-sm); }
+.connection__answer, .connection__signup { flex: 1; min-width: 0; margin: 0; padding: var(--space-2) 0; line-height: 1.5; overflow-wrap: anywhere; color: var(--color-text-muted); font-size: var(--text-sm); }
 .connection__foot:not(:has(.btn, .connection__signup, .connection__answer:not(:empty))) { display: none; }
 .connection:not(.is-new) [data-new-only] { display: none; }
 .connection__answer:empty, .connection__answer:not(:empty) + .connection__signup { display: none; }

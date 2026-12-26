@@ -126,10 +126,6 @@ def settings_page():
 def downloads_page():
     if not is_admin():
         return redirect(url_for("index_routes.index"))
-    try:
-        every = int(float(settings.get("search_interval_hours") or 6))
-    except (TypeError, ValueError):
-        every = 6
     return render_template(
         "downloads.html",
         wanted_books=book_downloads.kind.wanted(),
@@ -138,7 +134,6 @@ def downloads_page():
             for series, issues in comic_downloads.wanted_by_series()
         ],
         can_search=bool(settings.get("indexers")),
-        search_every=every,
     )
 
 

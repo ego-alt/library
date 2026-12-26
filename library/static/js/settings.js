@@ -58,6 +58,7 @@ function initSettings() {
         const side = el.querySelector('.entry__state');
         side.textContent = state;
         side.classList.toggle('is-bad', bad);
+        el.classList.toggle('is-unset', state === 'Not set up');
         el.querySelector('.connection__answer').textContent = message;
     }
 
@@ -99,8 +100,9 @@ function initSettings() {
 
     // --- Indexers ---
     function nameIndexer(el) {
-        const {name, url, kind} = indexerValues(el);
+        const {name, url, categories, book_categories: books} = indexerValues(el);
         el.querySelector('[data-title]').textContent = name || url || 'New indexer';
+        el.querySelector('[data-does]').textContent = [categories && 'comics', books && 'books'].filter(Boolean).join(' and ');
     }
 
     function addIndexer(indexer = {kind: 'newznab', enabled: true}) {
