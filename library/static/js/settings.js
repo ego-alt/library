@@ -101,7 +101,6 @@ function initSettings() {
     function nameIndexer(el) {
         const {name, url, kind} = indexerValues(el);
         el.querySelector('[data-title]').textContent = name || url || 'New indexer';
-        el.querySelector('[data-kind]').textContent = kind === 'torznab' ? '· torrents' : '· usenet';
     }
 
     function addIndexer(indexer = {kind: 'newznab', enabled: true}) {
@@ -132,7 +131,7 @@ function initSettings() {
     // --- Filling, collecting, saving ---
     function fill(values) {
         saved = values;
-        form.querySelectorAll('[name]').forEach(field => {
+        form.querySelectorAll('input[name], select[name]').forEach(field => {
             const [key, sub] = field.name.split('.');
             const value = sub ? (values[key] || {})[sub] : values[key];
             if (field.type === 'checkbox') field.checked = Boolean(value);
@@ -155,7 +154,7 @@ function initSettings() {
 
     function collect() {
         const values = words();
-        form.querySelectorAll('[name]').forEach(field => {
+        form.querySelectorAll('input[name], select[name]').forEach(field => {
             const [key, sub] = field.name.split('.');
             const value = field.type === 'checkbox' ? field.checked : (field.type === 'number' ? Number(field.value) : field.value.trim());
             if (sub) (values[key] = values[key] || {})[sub] = value;

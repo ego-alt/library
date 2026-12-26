@@ -17,44 +17,34 @@
     <ol class="entries" id="activeList"></ol>
 </section>
 
-{% set comic_count = wanted_comics|sum(attribute='issues', start=[])|length %}
+{% macro row(title, detail, label=None) %}
+<div class="entry__main"><span class="entry__title">{{ title }}</span><span class="entry__side">{{ detail }}</span></div>
+            <button type="button" class="entry__more" data-action="menu" data-menu-anchor aria-label="More for {{ label or title }}">{{ icon('ellipsis') }}</button>
+{% endmacro %}
 <section class="section" id="wanted" data-can-search="{{ '1' if can_search else '' }}">
     <div class="section__head">
-        <h2 class="section__title">Wanted</h2>
-        {% if can_search and (wanted_books or wanted_comics) %}<div class="section__actions"><button type="button" class="btn btn-secondary" data-action="search-all">Find now</button></div>{% endif %}
+        <h2 class="section__title">Wanted{% if can_search and (wanted_books or wanted_comics) %} · every {{ search_every ~ ' hours' if search_every != 1 else 'hour' }}{% endif %}</h2>
+        {% if can_search and (wanted_books or wanted_comics) %}<button type="button" class="btn" data-action="search-all">Find now</button>{% endif %}
     </div>
     {% if wanted_books or wanted_comics %}
-    <p class="section__hint">{% if can_search %}Looked for every {{ search_every }} hour{{ 's' if search_every != 1 }}.{% else %}Looked for once there's an indexer in <a href="{{ url_for('downloads.settings_page') }}#indexers">Settings</a>.{% endif %}</p>
-    {% if wanted_books %}
-    <h3 class="sub-head">Books <span class="count" data-count>{{ wanted_books|length }}</span></h3>
+    {% if not can_search %}<p class="section__hint">Looked for once there's an indexer in <a href="{{ url_for('downloads.settings_page') }}#indexers">Settings</a>.</p>{% endif %}
     <ol class="entries">
     {% for r in wanted_books %}
         <li class="entry" data-kind="book" data-item-id="{{ r.id }}" data-label="{{ r.title }}">
-            <div class="entry__main"><span class="entry__title">{{ r.title }}{% if r.author %} <span class="muted">· {{ r.author }}</span>{% endif %}</span></div>
-            <span class="entry__side">Asked {{ r.created_at|comic_date }}</span>
-            <button type="button" class="entry__more" data-action="menu" data-menu-anchor aria-label="More for {{ r.title }}">{{ icon('ellipsis') }}</button>
+            {{ row(r.title, (r.author ~ ' · ' if r.author else '') ~ 'asked ' ~ r.created_at|comic_date) }}
         </li>
     {% endfor %}
-    </ol>
-    {% endif %}
-    {% if wanted_comics %}
-    <h3 class="sub-head">Comics <span class="count" data-count>{{ comic_count }}</span></h3>
-    <ol class="entries">
     {% for group in wanted_comics %}
         {% set n = group.issues|length %}
         <li class="entry-group" data-series-id="{{ group.series.id }}" data-label="{{ group.series.display_name }}">
-            <details>
+            <details name="wanted">
                 <summary class="entry">
-                    <div class="entry__main"><span class="entry__title"><span class="entry__fold disclosure" aria-hidden="true"></span>{{ group.series.display_name }} <span class="muted">· {% for i in group.issues[:3] %}#{{ i.number }}{{ ', ' if not loop.last }}{% endfor %}{% if n > 3 %} +{{ n - 3 }}{% endif %}</span></span></div>
-                    <span class="entry__side">Released {{ group.issues[0].date|comic_date }}</span>
-                    <button type="button" class="entry__more" data-action="menu" data-menu-anchor aria-label="More for {{ group.series.display_name }}">{{ icon('ellipsis') }}</button>
+                    {{ row(group.series.display_name, '#' ~ group.issues[:3]|map(attribute='number')|join(', #') ~ (' +' ~ (n - 3) if n > 3 else '') ~ ' · released ' ~ group.issues[0].date|comic_date) }}
                 </summary>
                 <ol class="entries">
                 {% for issue in group.issues %}
                     <li class="entry" data-kind="comic" data-item-id="{{ issue.id }}" data-label="{{ group.series.display_name }} #{{ issue.number }}"{% if loop.index > 10 %} hidden data-more{% endif %}>
-                        <div class="entry__main"><span class="entry__title">#{{ issue.number }}{% if issue.title %} <span class="muted">· {{ issue.title }}</span>{% endif %}</span></div>
-                        <span class="entry__side">Released {{ issue.date|comic_date }}</span>
-                        <button type="button" class="entry__more" data-action="menu" data-menu-anchor aria-label="More for {{ group.series.display_name }} #{{ issue.number }}">{{ icon('ellipsis') }}</button>
+                        {{ row('#' ~ issue.number ~ (' · ' ~ issue.title if issue.title else ''), 'released ' ~ issue.date|comic_date, group.series.display_name ~ ' #' ~ issue.number) }}
                     </li>
                 {% endfor %}
                 {% if n > 10 %}<li class="entry entry--more"><button type="button" class="entry__more entry__more--text" data-action="show-more">Show {{ n - 10 }} more</button></li>{% endif %}
@@ -63,13 +53,10 @@
         </li>
     {% endfor %}
     </ol>
-    {% endif %}
     {% else %}
     <p class="section__hint">Nothing wanted. Search the <a href="{{ url_for('index_routes.index') }}">books</a> or <a href="{{ url_for('comics.index') }}">comics</a> for something you don't have yet, and it waits here until it's in the library.</p>
     {% endif %}
 </section>
-
-
 
 {% endblock %}
 {% block scripts %}

@@ -1,127 +1,67 @@
-/* Downloads and Settings: cards of plain rows on the app's own type scale
- * (tokens.css): titles at --text-lg, row titles at --text-base, and
- * everything secondary — details, dates, hints — at --text-sm. One row
- * component serves every list: what it is on the left, details under it,
- * a date or state on the right, then ⋯. */
+/* Downloads and Settings, set like the shelf: names in the filter's spaced
+ * capitals, titles and small capitals as under a cover, space instead of
+ * rules. A row that opens is a drawer: the filter's sheet with square corners,
+ * since it's part of the page and the filter floats over it. */
+
+.admin-tabs { margin: var(--page-top) 0 var(--space-5); }
+.admin-tabs a, .settings .entry__title, .settings .entries > li > .setting > .setting__name {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    letter-spacing: clamp(0.12em, (100vw - 340px) / 14, 0.2em);
+    text-transform: uppercase;
+}
+.status-filter.admin-tabs a { border: none; }
+.admin-tabs a[aria-current="page"], .settings details[open] > summary .entry__title span {
+    text-decoration: underline 1px var(--color-accent);
+    text-underline-offset: 7px;
+}
+.section__title, .entry__side, .settings-group .setting__name {
+    font-size: var(--text-base);
+    font-weight: 400;
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+    text-transform: lowercase;
+    color: var(--color-text-muted);
+}
 
 /* --- Sections --- */
-.section { margin-bottom: 48px; }
-.section__head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 40px;
-    margin-bottom: var(--space-1);
-}
-.section__title {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0;
-    font-weight: 600;
-    letter-spacing: -0.005em;
-}
-.section__actions { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
-.section__hint { margin: 0 0 var(--space-3); color: var(--color-text-muted); font-size: var(--text-sm); }
-.section__hint:empty { display: none; }
-.sub-head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin: var(--space-5) 0 0;
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--color-border);
-}
-.section__title .muted { color: var(--color-text-muted); font-size: var(--text-sm); font-weight: 400; }
-
-/* Downloads | Settings: the shelves' tabs (index.css), as links. */
-.admin-tabs { margin: var(--page-top) 0 var(--space-5); }
-
-/* --- Rows --- */
-.entries { list-style: none; padding: 0; margin: 0; }
-.entry {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 36px;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 44px;
-    /* A pixel more above than below: Inter's letters sit a touch high in
-       their line, so this centres what the eye sees between the rules. */
-    padding: 5px 0 4px;
-    border-bottom: 1px solid var(--color-border);
-    list-style: none;
-}
-.entry__main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.entry__title { font-size: var(--text-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.entry__title a { color: inherit; text-decoration: none; }
-.entry__title a:hover { color: var(--color-accent); text-decoration: underline; }
-.entry__title .muted { color: var(--color-text-muted); }
-.entry__side { color: var(--color-text-muted); font-size: var(--text-sm); white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
-/* A download's state: its percentage, quietly, like a date; only a failure
-   stands out. */
-.entry__state.is-bad { color: var(--color-danger); font-weight: 600; }
-/* The round ⋯ (index.css), a little smaller to fit the row, with its hit area kept. */
-.entry__more { position: relative; width: 36px; height: 36px; }
-.entry__more::after { content: ""; position: absolute; inset: -4px; }
-.entry__more--text { width: auto; padding: 0 var(--space-3); font-size: var(--text-sm); color: var(--color-accent); }
-
-/* A group that folds open (a comic series and its wanted issues). */
-.entry-group > details > summary { cursor: pointer; }
-.entry-group > details > summary::-webkit-details-marker { display: none; }
-.entry__fold { margin-right: 0.3em; color: var(--color-text-muted); }
-.entry-group .entries .entry { padding-left: 1.1em; }
-
-
-@media (max-width: 640px) {
-    .section { margin-bottom: 40px; }
-    .entry { gap: var(--space-2); grid-template-columns: minmax(0, 1fr) auto 40px; }
-    .entry__more { width: 40px; height: 40px; }
-}
-
-.entry--more { grid-template-columns: minmax(0, 1fr); min-height: 44px; }
-.entry--more .entry__more--text { justify-self: start; padding-left: 1.1em; }
-
-/* Only when something needs saying: a client that isn't answering in the
-   danger colour, the reassuring "paused" in plain muted text. */
-.status-line { padding: 0 0 var(--space-3); color: var(--color-text-muted); }
+.section { margin: 0 0 32px; }
+.section[hidden] { display: none; }
+.section__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 32px; }
+.section__title { margin: 0; }
+.section__head .btn { min-height: 32px; padding: 0; border: none; background: none; color: var(--color-text-muted); font-size: var(--text-sm); }
+.section__head .btn:hover { color: var(--color-accent); }
+.section__hint { margin: var(--space-1) 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.status-line { margin-bottom: var(--space-5); }
 .status-line.is-bad { color: var(--color-danger); }
 body.is-stale .section { opacity: 0.55; transition: opacity var(--dur-base) ease; }
 
-
-/* Downloads and Settings, set like the shelves: everything on the lit
-   wall, section names in spaced small capitals (as SHELVES and the cover
-   captions), a hairline under each and space between them. */
-body[data-page="downloads"] .section, body[data-page="settings"] .section { margin: 0 0 40px; }
-body[data-page="downloads"] .section[hidden] { display: none; }
-/* One spacing rule for every section: its parts sit one gap apart (hidden
-   parts leave nothing behind), the heading line is no taller than its name
-   (a link beside it hangs in rather than pushing it down); every row,
-   the last included, has its rule. */
-body[data-page] section.section { display: flex; flex-direction: column; gap: var(--space-2); }
-body[data-page] section.section > * { margin-top: 0; margin-bottom: 0; }
-body[data-page] section.section > [hidden] { display: none; }
-body[data-page] section.section > .section__head + .entries { margin-top: calc(-1 * var(--space-2)); }   /* a first row starts at the line, like the rest */
-body[data-page] section.section > .sub-head { margin-top: var(--space-3); }
-body[data-page] section.section > .btn { align-self: flex-start; }
-body[data-page] .section .section__head { min-height: 0; }
-
-body[data-page] .section .section__head { padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-border); }
-body[data-page] .section__title {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--color-text-secondary);
+/* --- Rows --- */
+.entries { list-style: none; padding: 0; margin: 0; }
+.entry { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; list-style: none; }
+.entry__main { flex: 1; min-width: 0; padding: var(--space-2) 0; }
+.entry__title, .entry__main .entry__side { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry__main .entry__title { font-size: var(--text-base); font-weight: 600; line-height: 1.35; }
+.entry__title a { color: inherit; text-decoration: none; }
+.entry__title a:hover { color: var(--color-accent); }
+.entry__side.is-bad { color: var(--color-danger); }
+.entry__progress {
+    height: 1px;
+    margin-top: 6px;
+    background: linear-gradient(var(--color-accent), var(--color-accent)) no-repeat 0 / var(--done) 100%, var(--color-border);
 }
-body[data-page] .section__title .muted, body[data-page] .section__title .count { letter-spacing: 0; }
-body[data-page] .section__hint { margin-top: var(--space-1); }
-/* Sub-heads drop to the rows' own small capitals without a rule of their
-   own, so a section has one line: under its name. */
-body[data-page] .sub-head { border-bottom: none; padding-bottom: 0; }
-body[data-page] .entry { border-bottom-color: color-mix(in srgb, var(--color-border) 60%, transparent); }
-body[data-page] .section__actions .btn { border: none; background: none; padding: 0; min-height: 0; color: var(--color-text-muted); font-size: var(--text-sm); text-transform: none; letter-spacing: 0; }
-body[data-page] .section__actions .btn:hover { color: var(--color-accent); }
-body[data-page] .status-line { margin-bottom: var(--space-5); }
-/* Failures that need you and what's downloading read as one list. */
-#attentionList + #activeList { margin-top: calc(-1 * var(--space-2)); }
-#attentionList:empty { display: none; }
+.entry__more { position: relative; flex: none; width: 36px; height: 36px; margin-right: -8px; }
+.entry__more::after { content: ""; position: absolute; inset: -4px; }
+.entry__more--text { width: auto; margin: 0; padding: 0; font-size: var(--text-sm); color: var(--color-accent); }
+
+/* --- Drawers --- */
+summary.entry { cursor: pointer; }
+summary.entry::-webkit-details-marker { display: none; }
+.entry-group > details[open] {
+    margin: 0 calc(-1 * var(--drawer)) var(--space-3);
+    padding: var(--space-1) var(--drawer) var(--space-3);
+    background: var(--color-bg-raised);
+    box-shadow: 0 24px 32px -20px var(--color-shadow);
+}
+.section { --drawer: var(--space-4); }
+@media (max-width: 640px) { .section { --drawer: 0.75rem; } }

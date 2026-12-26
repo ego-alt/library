@@ -91,19 +91,6 @@ h2 { font-weight: 600; line-height: 1.3; }
 .bar-icon:hover, .bar-icon[aria-current="page"] { color: var(--color-text-primary); }
 /* Something is downloading. */
 .bar-icon__dot { position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); }
-
-.count {
-    display: inline-block;
-    min-width: 1.4em;
-    padding: 0 0.35em;
-    border-radius: var(--radius-pill);
-    background: var(--color-highlight-soft);
-    color: var(--color-accent);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    text-align: center;
-    vertical-align: 2px;
-}
 @media (max-width: 640px) {
     .lib-bar__inner { gap: var(--space-1); }
     .lib-bar__actions { gap: 0; }

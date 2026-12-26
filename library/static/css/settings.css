@@ -1,24 +1,15 @@
 /* Settings: Downloads' sections and rows (manage.css), one row a setting: its
- * name on the left, its value on the right, edited in place. A connection's
- * row opens to its own settings, a size smaller. */
+ * name on the left, its value on the right, edited in place. */
 
 .settings .section { scroll-margin-top: var(--space-4); }
-.settings .entry { grid-template-columns: minmax(0, 1fr) auto; }
-/* An open row and its settings share one rule, under them. */
-.settings details[open] > .entry { border-bottom-color: transparent; }
-.settings-group {
-    padding: 0 0 var(--space-2) 1.3em;
-    border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
-}
+.settings .entry__title { flex: 1; line-height: 36px; color: var(--color-text-secondary); }
+.settings details[open] > summary .entry__title { color: var(--color-text-primary); }
+.entry__state { font-size: var(--text-sm); font-variant: normal; letter-spacing: 0; text-transform: none; }
 
 .setting { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; margin: 0; cursor: pointer; }
-.setting__name { flex: none; }
-.setting input[type="checkbox"] { margin-left: auto; }
-.settings .entries > li > .setting { border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); }
-.settings .entries > li > .setting:focus-within { border-bottom-color: var(--color-accent); }
-/* Everything in an open row is one height. */
-.settings-group .setting, .connection__foot { min-height: 34px; }
-.settings-group .setting { font-size: var(--text-sm); color: var(--color-text-muted); }
+.setting__name { flex: none; color: var(--color-text-secondary); }
+.settings-group .setting, .connection__foot { min-height: 40px; }
+.setting:focus-within .setting__name { color: var(--color-accent); }
 .setting__value {
     flex: 1;
     min-width: 0;
@@ -26,31 +17,32 @@
     border: 0;
     border-radius: 0;
     background-color: transparent;
-    color: var(--color-text-secondary);
+    color: var(--color-text-primary);
     font-family: inherit;
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     text-align: right;
     text-overflow: ellipsis;
 }
-.setting__value:focus { outline: none; color: var(--color-text-primary); }
+.setting__value:focus { outline: none; }
 .setting__value::placeholder { color: var(--color-text-muted); opacity: 0.7; }
-.settings-group .setting:focus-within .setting__name { color: var(--color-accent); }
-/* Release words: a book's tags, without the box and quieter. */
-.setting .tag-input-container { flex: 1; justify-content: flex-end; min-height: 0; padding: var(--space-1) 0; border: 0; background: none; }
-.setting .tags-container { display: contents; }   /* so "add" follows the last word */
-.setting .tag { background: none; box-shadow: inset 0 0 0 1px var(--color-border); color: var(--color-text-secondary); }
-.setting .tag-input-container input { flex: none; width: 2.5em; min-width: 0; padding-right: 0; color: var(--color-text-primary); font-size: var(--text-sm); text-align: right; }
-.setting .tag-input-container input:focus { width: 7em; }
-.setting .tag-suggestions { left: auto; min-width: 10em; }
-select.setting__value { flex: none; margin-left: auto; padding-right: 1.4em !important; background-position: right 0 center; }
+select.setting__value { flex: none; margin-left: auto; padding-right: 0 !important; background-image: none; text-align-last: right; }
 .setting__value[type="number"] { -moz-appearance: textfield; appearance: textfield; font-variant-numeric: tabular-nums; }
 .setting__value::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.setting__unit { margin-left: calc(-1 * var(--space-2)); color: var(--color-text-muted); font-size: var(--text-sm); }
+.setting__unit { margin-left: calc(-1 * var(--space-2)); color: var(--color-text-muted); }
 .setting__value:placeholder-shown + .setting__unit { display: none; }   /* "no limit", not "no limit MB" */
-.connection__answer, .connection__signup { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.setting input[type="checkbox"] { appearance: none; width: auto; height: auto; margin-left: auto; border: 0; background: none; cursor: pointer; }
+.setting input[type="checkbox"]::before { content: "No"; position: static; transform: none; width: auto; height: auto; background: none; color: var(--color-text-muted); font-size: var(--text-base); }
+.setting input[type="checkbox"]:checked::before { content: "Yes"; color: var(--color-text-primary); }
+/* Release words: a book's tags, as plain words. */
+.setting .tag-input-container { flex: 1; justify-content: flex-end; gap: 0 var(--space-2); min-height: 0; padding: var(--space-1) 0; border: 0; background: none; }
+.setting .tags-container { display: contents; }   /* so "add" follows the last word */
+.setting .tag { padding: 0; background: none; color: var(--color-text-primary); font-size: var(--text-sm); }
+.setting .tag-input-container input { flex: none; width: 2em; min-width: 0; padding: 0; color: var(--color-text-primary); font-size: var(--text-sm); text-align: right; }
+.setting .tag-input-container input:focus { width: 6em; }
+.setting .tag-suggestions { left: auto; min-width: 10em; }
 .connection__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
-.connection__foot .btn { flex: none; min-height: 30px; padding: 0; border: 0; font-size: var(--text-sm); }
-.connection__answer, .connection__signup { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.connection__foot .btn { flex: none; min-height: 40px; padding: 0; border: 0; font-size: var(--text-sm); }
+.connection__answer, .connection__signup { flex: 1; min-width: 0; margin: 0; padding: 6px 0; overflow-wrap: anywhere; color: var(--color-text-muted); font-size: var(--text-sm); }
 .connection__foot:not(:has(.btn, .connection__signup, .connection__answer:not(:empty))) { display: none; }
 .connection:not(.is-new) [data-new-only] { display: none; }
 .connection__answer:empty, .connection__answer:not(:empty) + .connection__signup { display: none; }

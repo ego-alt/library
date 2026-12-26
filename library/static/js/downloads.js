@@ -98,11 +98,6 @@ function initWanted() {
             row.remove();
             if (series && !series.querySelector('[data-item-id]')) series.remove();
         });
-        section.querySelectorAll('.sub-head').forEach(heading => {
-            const list = heading.nextElementSibling;
-            const left = list.querySelectorAll('[data-item-id]').length;
-            if (!left) { heading.remove(); list.remove(); } else heading.querySelector('[data-count]').textContent = left;
-        });
     }
 
     // While a row is being looked for, its date says so.
@@ -172,15 +167,6 @@ function initDownloadLists() {
     const statusLine = document.getElementById('statusLine');
     let misses = 0;
 
-    function stateOf(d, where) {
-        const percent = Math.round((d.progress || 0) * 100);
-        if (where === 'active') {
-            if (d.status === 'importing') return ['Adding to the library', null];
-            return [`${percent}%`, null];
-        }
-        return ['Failed', 'is-bad'];
-    }
-
     function stopLooking(d, anchor) {
         if (d.kind === 'book') {
             confirmMenu(anchor, `Stop looking for ${d.item.label}?`, [{label: 'Keep looking'}, {label: 'Stop looking', danger: true, onClick: () => act(`/api/wanted/book/${d.item.id}`, 'DELETE', 'Stopped looking')}]);
@@ -194,22 +180,24 @@ function initDownloadLists() {
     // that still needs you).
     function downloadRow(d, where) {
         const showError = d.error && where !== 'active';
-        const [state, tone] = stateOf(d, where);
+        const done = `${Math.round((d.progress || 0) * 100)}%`;
+        const state = where !== 'active' ? d.error || 'Failed' : d.status === 'importing' ? 'Adding to the library' : `${d.kind} · ${done}`;
         const label = d.item ? d.item.label : 'Removed';
         const retry = d.item ? {label: 'Try another release', onClick: () => act(`/api/downloads/${d.id}/retry`, 'POST', 'Looking for another release')} : null;
-        // A failure's reason heads its menu; the row itself stays one line.
+        // A failure's reason heads its menu too, where a long one isn't cut.
         const why = showError ? {note: d.error} : null;
         // Once it's being added to the library it's too late to cancel (pipeline.cancel).
         const actions = where === 'active'
             ? d.status === 'importing' ? [] : [{label: 'Cancel…', danger: true, onClick: () => confirmMenu(more, `Cancel ${label}?`, [{label: 'Keep downloading'}, {label: 'Cancel the download', danger: true, onClick: () => act(`/api/downloads/${d.id}/cancel`, 'POST', 'Cancelled')}])}]
             : [why, retry, d.item ? {label: 'Stop looking…', danger: true, onClick: () => stopLooking(d, more)} : null, {label: 'Dismiss', onClick: () => act(`/api/downloads/${d.id}`, 'DELETE', 'Dismissed')}];
         const more = !actions.length ? h('span', {class: 'entry__more', 'aria-hidden': 'true'}) : h('button', {type: 'button', class: 'entry__more', 'aria-label': `More for ${label}`, dataset: {menuAnchor: ''}, onclick: (e) => openMenu(e.currentTarget, actions)}, iconEl('ellipsis'));
-        // One line: what it is, then its state on the right (like Wanted's
-        // dates). When, the release, indexer and size are in its tooltip.
+        // What it is, then its state beneath. When, the release, indexer and
+        // size are in its tooltip.
         return h('li', {class: 'entry', title: [d.title, d.indexer, formatSize(d.size), timeAgo(d.updated_at || d.created_at), showError ? d.error : null].filter(Boolean).join(' · ')},
             h('div', {class: 'entry__main'},
-                h('span', {class: 'entry__title'}, d.item ? h('a', {href: d.item.url}, d.item.label) : h('span', {class: 'muted'}, 'Removed'))),
-            h('span', {class: `entry__side entry__state${tone ? ` ${tone}` : ''}`}, state),
+                h('span', {class: 'entry__title'}, d.item ? h('a', {href: d.item.url}, d.item.label) : 'Removed'),
+                h('span', {class: `entry__side${where === 'active' ? '' : ' is-bad'}`}, state),
+                where === 'active' ? h('div', {class: 'entry__progress', style: `--done: ${done}`}) : null),
             more);
     }
 
