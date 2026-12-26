@@ -4,10 +4,6 @@
 {% set shelf_filter = cards %}
 {% block page_title %}Comics{% endblock %}
 {% block page %}series{% endblock %}
-{% block styles %}
-    {{ super() }}
-    {% if is_admin %}<link href="{{ url_for('static', filename='css/manage.css') }}" rel="stylesheet">{% endif %}
-{% endblock %}
 {% block content %}
 {% if cards or is_admin %}
 <div class="library-toolbar">
