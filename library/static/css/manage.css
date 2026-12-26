@@ -3,7 +3,7 @@
  * row opens onto the shelf filter's sheet, fading in the same way. */
 
 .lib-bar { margin-bottom: var(--space-2); }
-.entry__main .entry__side {
+.entry__main .entry__side, [data-tally] {
     font-variant: small-caps;
     letter-spacing: 0.08em;
     text-transform: lowercase;
