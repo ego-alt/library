@@ -63,7 +63,6 @@ summary.entry::-webkit-details-marker { display: none; }
     padding: 0 var(--drawer) 2px;
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
     background: var(--color-bg-raised);
-    box-shadow: 0 24px 32px -20px var(--color-shadow);
     transition: opacity var(--dur-base) ease;
 }
 /* At night, a pass of yellow highlighter, with the quiet text lifted to stay clear on it. */
