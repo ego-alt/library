@@ -18,10 +18,10 @@
 {% macro words(label, name) %}
 <div class="setting" data-words="{{ name }}"><span class="setting__name">{{ label }}</span><div class="tag-input-container"><div class="tags-container"></div><input type="text" placeholder="add" aria-label="{{ label }}: add a word" autocomplete="off" autocapitalize="off"></div></div>
 {% endmacro %}
-{% macro connection(what, name='', signup=None) %}
-<li class="entry-group connection" data-check="{{ what }}">
+{% macro connection(what, brought, name='', signup=None) %}
+<li class="entry-group connection" data-check="{{ what }}" data-brought="{{ brought }}">
     <details name="connection">
-        <summary class="entry"><span class="entry__title"><span data-title>{{ name }}</span></span><span class="entry__tally" data-tally></span><span class="entry__side entry__state"></span></summary>
+        <summary class="entry"><span class="entry__title">{{ name }}</span><span class="entry__side" data-tally></span><span class="entry__side entry__state"></span></summary>
         <div class="settings-group">
             {{ caller() }}
             <div class="connection__foot">
@@ -42,12 +42,12 @@
     <section class="section" id="clients">
         <div class="section__head"><h2 class="section__title">Download clients</h2></div>
         <ol class="entries">
-            {% call connection('sabnzbd', 'SABnzbd') %}
+            {% call connection('sabnzbd', 'fetched', 'SABnzbd') %}
                 {{ field('Address', 'sabnzbd.url', 'url', placeholder='http://192.168.1.20:8080') }}
                 {{ field('API key', 'sabnzbd.api_key') }}
                 {{ client_fields('sabnzbd') }}
             {% endcall %}
-            {% call connection('qbittorrent', 'qBittorrent') %}
+            {% call connection('qbittorrent', 'fetched', 'qBittorrent') %}
                 {{ field('Address', 'qbittorrent.url', 'url', placeholder='http://192.168.1.20:8081') }}
                 {{ field('Username', 'qbittorrent.username') }}
                 {{ field('Password', 'qbittorrent.password', 'password') }}
@@ -59,10 +59,10 @@
     <section class="section" id="metadata">
         <div class="section__head"><h2 class="section__title">Comic details</h2></div>
         <ol class="entries">
-            {% call connection('comicvine', 'ComicVine', ('comicvine.gamespot.com', 'comicvine.gamespot.com/api/')) %}
+            {% call connection('comicvine', 'series', 'ComicVine', ('comicvine.gamespot.com', 'comicvine.gamespot.com/api/')) %}
                 {{ field('API key', 'comicvine_api_key', placeholder='none') }}
             {% endcall %}
-            {% call connection('metron', 'Metron', signup=('metron.cloud', 'metron.cloud/accounts/signup/')) %}
+            {% call connection('metron', 'series', 'Metron', ('metron.cloud', 'metron.cloud/accounts/signup/')) %}
                 {{ field('Username', 'metron_username', placeholder='none') }}
                 {{ field('Password', 'metron_password', 'password', placeholder='none') }}
             {% endcall %}
@@ -89,7 +89,7 @@
 </form>
 
 <template id="indexerTemplate">
-    {% call connection('indexer') %}
+    {% call connection('indexer', 'found') %}
         <label class="setting" data-new-only><span class="setting__name">Finds</span><select class="setting__value" data-key="kind"><option value="newznab">usenet</option><option value="torznab">torrents</option></select></label>
         {{ field('Address', 'url', 'url', attr='data-key', placeholder='https://api.example.com') }}
         {{ field('API key', 'api_key', attr='data-key') }}

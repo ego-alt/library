@@ -56,11 +56,8 @@ function initSettings() {
 
     /** What a service has brought so far. */
     function tally(el) {
-        const {indexers, services} = saved.tallies;
-        const what = el.dataset.check;
-        const [count, word] = what === 'indexer' ? [indexers[indexerValues(el).name], 'found']
-            : [services[what], ['sabnzbd', 'qbittorrent'].includes(what) ? 'fetched' : 'series'];
-        return `${count || '—'} ${word}`;
+        const {check, brought} = el.dataset;
+        return `${saved.tallies[brought][indexerValues(el).name || check] || '—'} ${brought}`;
     }
 
     function showState(el, state, message = '', bad = false) {
@@ -110,7 +107,7 @@ function initSettings() {
     // --- Indexers ---
     function nameIndexer(el) {
         const {name, url} = indexerValues(el);
-        el.querySelector('[data-title]').textContent = name || url || 'New indexer';
+        el.querySelector('.entry__title').textContent = name || url || 'New indexer';
     }
 
     function addIndexer(indexer = {kind: 'newznab', enabled: true}) {

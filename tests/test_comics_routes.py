@@ -218,7 +218,7 @@ def test_settings_say_what_each_service_has_brought(admin_client, comic_dir):
     db.session.add_all([Download(title="a", **arrived), Download(title="b", **arrived), Download(title="c", **{**arrived, "status": DL_FAILED})])
     db.session.add(ComicSeries(provider="metron", provider_id="1", name="X"))
     db.session.commit()
-    assert admin_client.get("/api/settings").get_json()["tallies"] == {"indexers": {"Northlight": 2}, "services": {"sabnzbd": 2, "metron": 1}}
+    assert admin_client.get("/api/settings").get_json()["tallies"] == {"found": {"Northlight": 2}, "fetched": {"sabnzbd": 2}, "series": {"metron": 1}}
 
 
 def test_settings_keep_masked_secrets(admin_client, comic_dir):

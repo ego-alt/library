@@ -30,15 +30,16 @@ def _saved_indexer(indexer, saved):
 
 
 def _tallies() -> dict:
-    """What each service has brought: downloads that arrived, by the indexer
-    that found them and the client that fetched them, and series by provider."""
+    """What each service has brought: downloads found by each indexer and fetched
+    by each client, once they've arrived, and series by provider."""
     def count(column, *where):
         return dict(db.session.query(column, func.count()).filter(column.isnot(None), *where).group_by(column).all())
 
     arrived = Download.status == DL_DONE
     return {
-        "indexers": count(Download.indexer, arrived),
-        "services": count(Download.client, arrived) | count(ComicSeries.provider),
+        "found": count(Download.indexer, arrived),
+        "fetched": count(Download.client, arrived),
+        "series": count(ComicSeries.provider),
     }
 
 
@@ -81,7 +82,7 @@ def put_settings():
         if isinstance(data.get(key), str):
             data[key] = [w.strip() for w in data[key].split(",") if w.strip()]
     settings.set_many(data)
-    return jsonify(settings.for_browser() | {"tallies": _tallies()})
+    return get_settings()
 
 
 @settings_blueprint.post("/api/settings/test")
