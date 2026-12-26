@@ -1,6 +1,7 @@
-// Settings (folded at the foot of Downloads): one form saved as a whole, a Save bar that shows only
-// when something has changed, and Test buttons that try a section with what's
-// on the form (saved or not). Helpers are in ui.js.
+// Settings: one form saved as a whole, with a Save bar that shows only when
+// something has changed. Each connection's row says whether it's working:
+// it's tried when the page opens (at most every ten minutes) and by its Test
+// button, with what's on the form, saved or not. Helpers are in ui.js.
 
 const settingsApi = (path, options) => apiFetch(`/api/settings${path}`, options);
 
@@ -11,27 +12,91 @@ function initSettings() {
     const saveBar = document.getElementById('saveBar');
     let saved = null;  // what the server last sent, to discard back to
 
-    // --- Indexers: one line each, opened to edit. ---
-    function summarize(el) {
-        const field = key => el.querySelector(`[data-key="${key}"]`);
-        el.querySelector('.indexer__name').textContent = field('name').value || field('url').value || 'New indexer';
-        let host = '';
-        try { host = new URL(field('url').value).host; } catch (e) { /* not a URL yet */ }
-        el.querySelector('.indexer__meta').textContent = [field('kind').value === 'torznab' ? 'Torznab' : 'Newznab', host, field('enabled').checked ? null : 'off'].filter(Boolean).join(' · ');
+    // --- Connections ---
+    const TRIED = 'settings-tried';   // "sabnzbd http://…" → {at, bad, message}
+    const TEN_MINUTES = 10 * 60 * 1000;
+    const tried = JSON.parse(localStorage.getItem(TRIED) || '{}');
+
+    /** What a connection is tried with: its own settings, as they are on the form. */
+    function connectionValues(el) {
+        const what = el.dataset.check;
+        if (what === 'indexer') return indexerValues(el);
+        const all = collect();
+        if (what === 'comicvine') return {comicvine_api_key: all.comicvine_api_key};
+        if (what === 'metron') return {metron_username: all.metron_username, metron_password: all.metron_password};
+        return all[what];
     }
 
-    function addIndexer(indexer = {kind: 'newznab', enabled: true, categories: '7030', book_categories: '7020'}, open = false) {
+    const triedKey = (el) => `${el.dataset.check} ${connectionValues(el).url || ''}`;
+
+    function remember(el, result) {
+        tried[triedKey(el)] = result;   // undefined forgets it
+        for (const key in tried) if (!tried[key] || Date.now() - tried[key].at > TEN_MINUTES) delete tried[key];
+        localStorage.setItem(TRIED, JSON.stringify(tried));
+    }
+
+    function showState(el, state, message = '', bad = false) {
+        const side = el.querySelector('.entry__state');
+        side.textContent = state;
+        side.classList.toggle('is-bad', bad);
+        el.querySelector('.connection__answer').textContent = message;
+    }
+
+    /** The row's state without asking anyone, or false if that takes a try. */
+    function knownState(el) {
+        const {url, enabled, comicvine_api_key: key, metron_username: name} = connectionValues(el);
+        if (!(url || key || name)) showState(el, 'Not set up');
+        else if (enabled === false) showState(el, 'Off');
+        else {
+            const last = tried[triedKey(el)];
+            if (!last || Date.now() - last.at > TEN_MINUTES) return false;
+            showState(el, last.bad ? 'Not working' : 'Working', last.message, last.bad);
+        }
+        return true;
+    }
+
+    async function tryConnection(el) {
+        showState(el, 'Checking…');
+        const button = el.querySelector('[data-test]');
+        await busy(button, async () => {
+            const result = {at: Date.now(), bad: false};
+            const values = connectionValues(el);
+            try {
+                result.message = (await settingsApi('/test', {method: 'POST', body: {what: el.dataset.check, values}})).message;
+            } catch (e) {
+                if (e.status !== 502) { showState(el, 'Not checked', e.message); return; }   // the library, not the connection
+                Object.assign(result, {bad: true, message: e.message});
+            }
+            if (JSON.stringify(connectionValues(el)) !== JSON.stringify(values)) return;   // edited meanwhile
+            remember(el, result);
+            showState(el, result.bad ? 'Not working' : 'Working', result.message, result.bad);
+        });
+    }
+
+    /** Every connection's state, trying two at a time those not tried lately. */
+    function checkAll() {
+        const waiting = [...form.querySelectorAll('[data-check]')].filter(el => !knownState(el));
+        waiting.forEach(el => showState(el, 'Checking…'));
+        const next = async () => { for (let el; (el = waiting.shift());) if (el.isConnected) await tryConnection(el); };
+        next();
+        next();
+    }
+
+    // --- Indexers ---
+    function nameIndexer(el) {
+        const {name, url, kind} = indexerValues(el);
+        el.querySelector('[data-title]').textContent = name || url || 'New indexer';
+        el.querySelector('[data-kind]').textContent = kind === 'torznab' ? '· torrents' : '· usenet';
+    }
+
+    function addIndexer(indexer = {kind: 'newznab', enabled: true, categories: '7030', book_categories: '7020'}) {
         const el = template.content.firstElementChild.cloneNode(true);
         el.querySelectorAll('[data-key]').forEach(field => {
             const value = indexer[field.dataset.key];
             if (field.type === 'checkbox') field.checked = value !== false;
             else field.value = value ?? '';
         });
-        el.querySelector('details').open = open;
-        el.addEventListener('input', () => summarize(el));
-        el.querySelector('[data-indexer-remove]').addEventListener('click', () => { el.remove(); changed(); });
-        el.querySelector('[data-indexer-test]').addEventListener('click', (e) => test(e.currentTarget, 'indexer', indexerValues(el)));
-        summarize(el);
+        nameIndexer(el);
         indexerList.append(el);
         return el;
     }
@@ -42,21 +107,11 @@ function initSettings() {
         return indexer;
     }
 
-    // --- Download clients: folded, with a word on whether each is set up. ---
-    function clientStates() {
-        let anyClient = false;
-        document.querySelectorAll('details.client').forEach(el => {
-            const name = el.dataset.client;
-            const address = form.elements[`${name}.url`].value.trim();
-            el.querySelector('.client__state').textContent = address || 'Not set up';
-            el.classList.toggle('is-set', Boolean(address));
-            if (address) anyClient = true;
-        });
-        // Only a client in another container needs its folders mapped.
-        document.getElementById('pathMap').hidden = !anyClient && !form.elements['path_map.remote_path'].value;
+    // --- Filling, collecting, saving ---
+    function showFolder() {
+        document.getElementById('finishedFolder').textContent = form.elements['path_map.local_path'].value || 'Same folder';
     }
 
-    // --- Filling, collecting, saving ---
     function fill(values) {
         saved = values;
         form.querySelectorAll('[name]').forEach(field => {
@@ -64,12 +119,14 @@ function initSettings() {
             let value = sub ? (values[key] || {})[sub] : values[key];
             if (Array.isArray(value)) value = value.join(', ');
             if (field.type === 'checkbox') field.checked = Boolean(value);
+            else if (field.type === 'number') field.value = value || '';   // 0: no limit
             else field.value = value ?? '';
         });
         indexerList.replaceChildren();
         values.indexers.forEach(i => addIndexer(i));
-        clientStates();
+        showFolder();
         saveBar.hidden = true;
+        checkAll();
     }
 
     function collect() {
@@ -84,14 +141,8 @@ function initSettings() {
         return values;
     }
 
-    function changed() {
-        saveBar.hidden = false;
-        clientStates();
-    }
-
     async function save() {
-        const button = saveBar.querySelector('[type="submit"]');
-        await busy(button, async () => {
+        await busy(saveBar.querySelector('[type="submit"]'), async () => {
             try {
                 fill(await settingsApi('', {method: 'PUT', body: collect()}));
                 showToast('Settings saved');
@@ -99,37 +150,29 @@ function initSettings() {
         });
     }
 
-    // What a Test button tries: its own section, as it is on the form.
-    function sectionValues(what) {
-        const all = collect();
-        if (what === 'comicvine') return {comicvine_api_key: all.comicvine_api_key};
-        if (what === 'metron') return {metron_username: all.metron_username, metron_password: all.metron_password};
-        return all[what];
-    }
-
-    async function test(button, what, values) {
-        const label = button.textContent;
-        button.textContent = 'Testing…';
-        await busy(button, async () => {
-            try {
-                const data = await settingsApi('/test', {method: 'POST', body: {what, values}});
-                showToast(data.message);
-            } catch (e) { showToast(e.message, 'error'); }
-        });
-        button.textContent = label;
-    }
-
-    form.addEventListener('input', changed);
-    form.addEventListener('change', changed);
+    form.addEventListener('input', (e) => {
+        saveBar.hidden = false;
+        showFolder();
+        const el = e.target.closest('[data-check]');
+        if (!el) return;
+        if (el.dataset.check === 'indexer') nameIndexer(el);
+        remember(el, undefined);   // what it said was about the old settings
+        if (!knownState(el)) showState(el, 'Not checked');
+    });
+    form.addEventListener('invalid', (e) => { const row = e.target.closest('details'); if (row) row.open = true; }, true);
     form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
     form.addEventListener('click', (e) => {
-        const button = e.target.closest('[data-test]');
-        if (button) test(button, button.dataset.test, sectionValues(button.dataset.test));
+        const el = e.target.closest('[data-check]');
+        if (e.target.closest('[data-test]')) tryConnection(el);
+        if (e.target.closest('[data-remove]')) { el.remove(); saveBar.hidden = false; }
     });
     document.getElementById('discardSettings').addEventListener('click', () => fill(saved));
     document.getElementById('addIndexer').addEventListener('click', () => {
-        addIndexer(undefined, true).querySelector('[data-key="name"]').focus();
-        changed();
+        const el = addIndexer();
+        knownState(el);
+        el.querySelector('details').open = true;
+        el.querySelector('[data-key="name"]').focus();
+        saveBar.hidden = false;
     });
     window.addEventListener('beforeunload', (e) => { if (!saveBar.hidden) e.preventDefault(); });
     settingsApi('').then(fill).catch(e => showToast(e.message, 'error'));

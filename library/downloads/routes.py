@@ -119,7 +119,7 @@ def settings_page():
     """Settings, the tab beside Downloads."""
     if not is_admin():
         return redirect(url_for("index_routes.index"))
-    return render_template("settings.html", comic_dir=comic_files.comic_dir())
+    return render_template("settings.html")
 
 
 @downloads_blueprint.get("/downloads")

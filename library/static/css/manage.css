@@ -1,4 +1,4 @@
-/* Downloads (and Settings at its foot): cards of plain rows on the app's own type scale
+/* Downloads and Settings: cards of plain rows on the app's own type scale
  * (tokens.css): titles at --text-lg, row titles at --text-base, and
  * everything secondary — details, dates, hints — at --text-sm. One row
  * component serves every list: what it is on the left, details under it,
@@ -90,8 +90,7 @@ body.is-stale .section { opacity: 0.55; transition: opacity var(--dur-base) ease
 
 /* Downloads and Settings, set like the shelves: everything on the lit
    wall, section names in spaced small capitals (as SHELVES and the cover
-   captions), a hairline under each and space between them, and fields as a
-   single line like the search box. */
+   captions), a hairline under each and space between them. */
 body[data-page="downloads"] .section, body[data-page="settings"] .section { margin: 0 0 40px; }
 body[data-page="downloads"] .section[hidden] { display: none; }
 /* One spacing rule for every section: its parts sit one gap apart (hidden
@@ -122,20 +121,6 @@ body[data-page] .entry { border-bottom-color: color-mix(in srgb, var(--color-bor
 body[data-page] .section__actions .btn { border: none; background: none; padding: 0; min-height: 0; color: var(--color-text-muted); font-size: var(--text-sm); text-transform: none; letter-spacing: 0; }
 body[data-page] .section__actions .btn:hover { color: var(--color-accent); }
 body[data-page] .status-line { margin-bottom: var(--space-5); }
-/* Fields as one line, like the search box. */
-body[data-page] .meta-input {
-    background-color: transparent;
-    border: none;
-    border-bottom: 1px solid var(--color-border);
-    border-radius: 0;
-    padding-left: 0;
-    padding-right: 0;
-}
-body[data-page] select.meta-input { padding-right: 1.6em !important; background-position: right 0 center; }
-body[data-page] .meta-input:focus { box-shadow: none; border-bottom-color: var(--color-accent); }
-body[data-page] .client, body[data-page] .indexer { border-top-color: color-mix(in srgb, var(--color-border) 60%, transparent); }
-body[data-page] .client:last-of-type, body[data-page] .indexer-list { border-bottom-color: color-mix(in srgb, var(--color-border) 60%, transparent); }
-body[data-page] .settings-save { background: var(--color-bg-base); }
 /* Failures that need you and what's downloading read as one list. */
 #attentionList + #activeList { margin-top: calc(-1 * var(--space-2)); }
 #attentionList:empty { display: none; }

@@ -1,47 +1,46 @@
-/* Settings: sections on the page like Downloads (manage.css), fields like a
- * book's details panel (index.css: .meta-field, .meta-label, .meta-input),
- * download clients and indexers folded to a line each, and a Save bar once
- * something has changed. */
+/* Settings: Downloads' sections and rows (manage.css), one row a setting: its
+ * name on the left, its value on the right, edited in place. A connection's
+ * row opens to its own settings, a size smaller. */
 
-/* Full width like Downloads, text and fields alike. */
 .settings .section { scroll-margin-top: var(--space-4); }
-
-/* Fields at the same text size as Downloads' rows (phones keep 16px fields
-   so iOS doesn't zoom). */
-@media (min-width: 641px) { .settings .meta-input { font-size: var(--text-sm); } }
-
-/* Fields, one under another; a pair side by side where there's room. */
-.field-stack { display: flex; flex-direction: column; gap: var(--space-4); }
-.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
-.field-with-button { display: flex; align-items: flex-end; gap: var(--space-2); }
-.field-with-button .meta-field { flex: 1; min-width: 0; }
-.field-with-button .btn, .field-actions .btn { min-height: 44px; }
-.field-actions { display: flex; gap: var(--space-2); }
-.field-help { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }
-.field-path { font-size: var(--text-sm); color: var(--color-text-secondary); word-break: break-all; }
-@media (max-width: 640px) { .field-pair { grid-template-columns: 1fr; } }
-
-/* Download clients and indexers: a line each, opened to edit. */
-.client, .indexer { border-top: 1px solid var(--color-border); }
-.client:last-of-type { border-bottom: 1px solid var(--color-border); }
-.client summary, .indexer__summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-3);
-    min-height: 48px;
-    padding: var(--space-3) 0;
-    cursor: pointer;
-    list-style: none;
+.settings .entry { grid-template-columns: minmax(0, 1fr) auto; }
+/* An open row and its settings share one rule, under them. */
+.settings details[open] > .entry { border-bottom-color: transparent; }
+.settings-group {
+    padding: 0 0 var(--space-3) 1.3em;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
 }
-.client summary::-webkit-details-marker, .indexer__summary::-webkit-details-marker { display: none; }
-.client__name, .indexer__name { font-size: var(--text-base); font-weight: 500; }
-.client__state, .indexer__meta { color: var(--color-text-muted); font-size: var(--text-sm); word-break: break-all; }
-.client.is-set .client__state { color: var(--color-success); }
-.client .field-stack, .indexer .field-stack { padding: 0 0 var(--space-5) 1.1em; }
-.indexer-list { list-style: none; padding: 0; margin: 0 0 var(--space-4); border-bottom: 1px solid var(--color-border); }
-.indexer-list:empty { border-bottom: none; }
-#pathMap { margin-top: var(--space-4); }
+
+.setting { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; margin: 0; cursor: pointer; }
+.setting__name { flex: none; }
+.setting input[type="checkbox"] { margin-left: auto; }
+.settings .entries > li > .setting { border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); }
+.settings .entries > li > .setting:focus-within { border-bottom-color: var(--color-accent); }
+.settings-group .setting { min-height: 38px; font-size: var(--text-sm); color: var(--color-text-muted); }
+.setting__value {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-2) 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    font-family: inherit;
+    font-size: var(--text-sm);
+    text-align: right;
+    text-overflow: ellipsis;
+}
+.setting__value:focus { outline: none; color: var(--color-text-primary); }
+.setting__value::placeholder { color: var(--color-text-muted); opacity: 0.7; }
+.settings-group .setting:focus-within .setting__name { color: var(--color-accent); }
+select.setting__value { flex: none; margin-left: auto; padding-right: 1.4em !important; background-position: right 0 center; }
+.setting__value[type="number"] { -moz-appearance: textfield; appearance: textfield; font-variant-numeric: tabular-nums; }
+.setting__value::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.setting__unit { margin-left: calc(-1 * var(--space-2)); color: var(--color-text-muted); font-size: var(--text-sm); }
+.setting__value:placeholder-shown + .setting__unit { display: none; }   /* "no limit", not "no limit MB" */
+.setting__help, .connection__answer { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.connection__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+.connection__answer { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 /* Pinned to the foot of the window while there are unsaved changes, like
    the details panel's footer. */
@@ -55,7 +54,7 @@
     gap: var(--space-3);
     padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
     margin: 0 0 var(--space-5);
-    background: var(--color-bg-raised);
+    background: var(--color-bg-base);
     border: 1px solid var(--pane-edge);
     border-radius: var(--radius-md);
     box-shadow: 0 12px 30px -12px var(--color-shadow);
