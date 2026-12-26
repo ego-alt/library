@@ -37,7 +37,7 @@ select.setting__value { flex: none; margin-left: auto; padding-right: 0 !importa
 .setting__unit { margin-left: calc(-1 * var(--space-2)); color: var(--color-text-muted); font-size: var(--text-sm); }
 .setting__value:placeholder-shown + .setting__unit { display: none; }   /* "no limit", not "no limit MB" */
 .setting input[type="checkbox"] { appearance: none; width: auto; height: auto; margin-left: auto; border: 0; background: none; cursor: pointer; }
-.setting input[type="checkbox"]::before { content: "No"; position: static; transform: none; width: auto; height: auto; background: none; color: var(--color-text-muted); font-size: var(--text-sm); }
+.setting input[type="checkbox"]::before { content: "No"; color: var(--color-text-muted); font-size: var(--text-sm); }
 .setting input[type="checkbox"]:checked::before { content: "Yes"; color: var(--color-text-primary); }
 /* Release words: a book's tags, as plain words. */
 .setting .tag-input-container { flex: 1; justify-content: flex-end; gap: 0 var(--space-2); min-height: 0; padding: var(--space-1) 0; border: 0; background: none; }
@@ -70,5 +70,4 @@ select.setting__value { flex: none; margin-left: auto; padding-right: 0 !importa
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
 }
-.settings-save[hidden] { display: none; }
 .settings-save > span { margin-right: auto; }

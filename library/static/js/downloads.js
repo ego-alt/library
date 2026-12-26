@@ -1,6 +1,5 @@
 // Downloads: following everything on its way into the library (Settings is
-// the tab beside it). Also the release
-// chooser the comics series page uses. Asking for books and following series
+// the gear on it). Also the release chooser the comics series page uses. Asking for books and following series
 // is under the shelves' search (get.js); adding files is the shelves' +.
 // Helpers are in ui.js.
 (() => {
@@ -245,10 +244,8 @@ function initDownloadLists() {
 }
 
 
-const DOWNLOAD_PAGES = {downloads: initDownloads};
 document.addEventListener('DOMContentLoaded', () => {
-    const init = DOWNLOAD_PAGES[document.body.dataset.page];
-    if (init) init();
+    if (document.body.dataset.page === 'downloads') initDownloads();
 });
 
 })();

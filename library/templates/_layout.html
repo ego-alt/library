@@ -42,14 +42,10 @@
     <header class="lib-bar">
         <div class="lib-bar__inner container">
             <h1 class="lib-bar__title">
-                {% if shelf in ('downloads', 'settings') %}
-                {{ shelf|capitalize }}
-                {% elif shelf == 'series' %}
-                <a class="lib-bar__back" href="{{ comics_url }}" aria-label="Back" title="Back">{{ icon('arrow-left') }}</a>
-                {% else %}
+                {% block bar_title %}
                 <a{% if shelf_filter %} class="wide-only"{% endif %} href="{{ books_url }}">Shelves</a>
                 {% if shelf_filter %}<button type="button" class="shelf-title phone-only" id="shelfFilter" aria-expanded="false" aria-controls="shelfViews">{{ current_view|capitalize }}</button>{% endif %}
-                {% endif %}
+                {% endblock %}
             </h1>
             <div class="lib-bar__actions">
                 {% if current_user.is_authenticated %}

@@ -1,7 +1,7 @@
 {% extends "comics/base.html" %}
 {% from "_covers.html" import cover_card %}
-{% set shelf = 'series' %}
 {% block page_title %}{{ series.display_name }}{% endblock %}
+{% block bar_title %}<a class="lib-bar__back" href="{{ url_for('comics.index') }}" aria-label="Back" title="Back">{{ icon('arrow-left') }}</a>{% endblock %}
 {% block page %}series-detail{% endblock %}
 {% block content %}
 {# Read like a book's details: the cover, the title and its line, one

@@ -252,7 +252,7 @@ def test_settings_tests_use_the_form_without_saving(admin_client, comic_dir):
     assert response.status_code == 502 and "isn't set up" in response.get_json()["error"]
 
 
-def test_settings_is_the_tab_beside_downloads(admin_client, comic_dir):
+def test_settings_is_the_gear_on_downloads(admin_client, comic_dir):
     page = admin_client.get("/settings").data.decode()
     assert 'id="indexers"' in page and 'id="metadata"' in page and 'href="/downloads"' in page
     assert 'href="/settings"' in admin_client.get("/downloads").data.decode()
