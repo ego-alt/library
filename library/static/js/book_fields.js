@@ -66,8 +66,9 @@ function addTag(text, container) {
 }
 
 /** A tag box: Enter or a comma adds what's typed, Backspace in an empty box
- * takes the last one off, and the user's other tags are offered under it. */
-function initializeTagInput(input, container, initialTags = []) {
+ * takes the last one off, and what `offer` gives (the user's other tags) is
+ * offered under it. */
+function initializeTagInput(input, container, initialTags = [], offer = fetchUserTags) {
     if (!input) return;
     initialTags.forEach(tag => addTag(tag, container));
 
@@ -82,7 +83,7 @@ function initializeTagInput(input, container, initialTags = []) {
         dropdown.hidden = !visible.length;
     }
     async function refresh() {
-        const all = await fetchUserTags();
+        const all = await offer();
         const query = input.value.trim().toLowerCase();
         const taken = tagNames(container).map(t => t.toLowerCase());
         visible = all.filter(name => !taken.includes(name.toLowerCase()) && name.toLowerCase().includes(query));

@@ -7,7 +7,10 @@
 {% macro tick(label, name, attr='name') %}
 <label class="setting"><span class="setting__name">{{ label }}</span><input type="checkbox" {{ attr }}="{{ name }}"></label>
 {% endmacro %}
-{% macro connection(what, name='', kind='') %}
+{% macro words(label, name) %}
+<div class="setting" data-words="{{ name }}"><span class="setting__name">{{ label }}</span><div class="tag-input-container"><div class="tags-container"></div><input type="text" placeholder="add" aria-label="{{ label }}: add a word" autocomplete="off" autocapitalize="off"></div></div>
+{% endmacro %}
+{% macro connection(what, name='', kind='', signup=None) %}
 <li class="entry-group connection" data-check="{{ what }}">
     <details>
         <summary class="entry"><span class="entry__title"><span class="entry__fold disclosure" aria-hidden="true"></span><span data-title>{{ name }}</span> <span class="muted" data-kind>{{ '· ' ~ kind if kind }}</span></span><span class="entry__side entry__state"></span></summary>
@@ -15,6 +18,7 @@
             {{ caller() }}
             <div class="connection__foot">
                 <p class="connection__answer"></p>
+                {% if signup %}<p class="connection__signup">Free at <a href="https://{{ signup[1] }}" target="_blank" rel="noopener noreferrer">{{ signup[0] }}</a></p>{% endif %}
                 {% if what == 'indexer' %}<button type="button" class="btn btn-ghost danger-text" data-remove>Remove</button>{% endif %}
                 <button type="button" class="btn btn-secondary" data-test>Test</button>
             </div>
@@ -49,7 +53,6 @@
                 <details>
                     <summary class="entry"><span class="entry__title"><span class="entry__fold disclosure" aria-hidden="true"></span>Finished downloads</span><span class="entry__side" id="finishedFolder"></span></summary>
                     <div class="settings-group">
-                        <p class="setting__help">A client in another container may name its folder differently from this app.</p>
                         {{ field('The client calls it', 'path_map.remote_path', placeholder='/downloads/complete') }}
                         {{ field('This app calls it', 'path_map.local_path', placeholder='/data/downloads/complete') }}
                     </div>
@@ -61,14 +64,12 @@
     <section class="section" id="metadata">
         <div class="section__head"><h2 class="section__title">Comic details</h2></div>
         <ol class="entries">
-            {% call connection('comicvine', 'ComicVine') %}
-                <p class="setting__help">Asked first when both are set. Keys are free at <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener noreferrer">comicvine.gamespot.com/api</a>.</p>
-                {{ field('API key', 'comicvine_api_key') }}
+            {% call connection('comicvine', 'ComicVine', 'asked first', ('comicvine.gamespot.com', 'comicvine.gamespot.com/api/')) %}
+                {{ field('API key', 'comicvine_api_key', placeholder='none') }}
             {% endcall %}
-            {% call connection('metron', 'Metron') %}
-                <p class="setting__help">Accounts are free at <a href="https://metron.cloud/accounts/signup/" target="_blank" rel="noopener noreferrer">metron.cloud</a>.</p>
-                {{ field('Username', 'metron_username') }}
-                {{ field('Password', 'metron_password', 'password') }}
+            {% call connection('metron', 'Metron', signup=('metron.cloud', 'metron.cloud/accounts/signup/')) %}
+                {{ field('Username', 'metron_username', placeholder='none') }}
+                {{ field('Password', 'metron_password', 'password', placeholder='none') }}
             {% endcall %}
         </ol>
     </section>
@@ -76,8 +77,8 @@
     <section class="section" id="releases">
         <div class="section__head"><h2 class="section__title">Choosing releases</h2></div>
         <ol class="entries">
-            <li>{{ field('Prefer', 'preferred_words', placeholder='words, separated by commas') }}</li>
-            <li>{{ field('Never', 'rejected_words', placeholder='words, separated by commas') }}</li>
+            <li>{{ words('Prefer', 'preferred_words') }}</li>
+            <li>{{ words('Never', 'rejected_words') }}</li>
             <li>{{ field('Largest book', 'book_max_size_mb', 'number', 'MB', min=0, step=10, placeholder='no limit') }}</li>
             <li>{{ field('Largest comic', 'max_size_mb', 'number', 'MB', min=0, step=10, placeholder='no limit') }}</li>
             <li>{{ field('Look again every', 'search_interval_hours', 'number', 'hours', min=1, required=True) }}</li>

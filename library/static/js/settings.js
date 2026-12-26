@@ -107,6 +107,13 @@ function initSettings() {
         return indexer;
     }
 
+    // --- Release words, set like a book's tags (book_fields.js) ---
+    const COMMON_WORDS = ['digital', 'retail', 'epub', 'webrip', 'c2c', 'scan', 'pdf', 'audiobook'];
+    const wordBoxes = [...form.querySelectorAll('[data-words]')].map(el =>
+        ({key: el.dataset.words, input: el.querySelector('input'), tags: el.querySelector('.tags-container')}));
+    wordBoxes.forEach(({input, tags}) => initializeTagInput(input, tags, [], () => COMMON_WORDS));
+    const words = () => Object.fromEntries(wordBoxes.map(({key, input, tags}) => [key, tagValues(input, tags)]));
+
     // --- Filling, collecting, saving ---
     function showFolder() {
         document.getElementById('finishedFolder').textContent = form.elements['path_map.local_path'].value || 'Same folder';
@@ -116,11 +123,15 @@ function initSettings() {
         saved = values;
         form.querySelectorAll('[name]').forEach(field => {
             const [key, sub] = field.name.split('.');
-            let value = sub ? (values[key] || {})[sub] : values[key];
-            if (Array.isArray(value)) value = value.join(', ');
+            const value = sub ? (values[key] || {})[sub] : values[key];
             if (field.type === 'checkbox') field.checked = Boolean(value);
             else if (field.type === 'number') field.value = value || '';   // 0: no limit
             else field.value = value ?? '';
+        });
+        wordBoxes.forEach(({key, input, tags}) => {
+            tags.replaceChildren();
+            values[key].forEach(word => addTag(word, tags));
+            input.value = '';
         });
         indexerList.replaceChildren();
         values.indexers.forEach(i => addIndexer(i));
@@ -130,7 +141,7 @@ function initSettings() {
     }
 
     function collect() {
-        const values = {};
+        const values = words();
         form.querySelectorAll('[name]').forEach(field => {
             const [key, sub] = field.name.split('.');
             const value = field.type === 'checkbox' ? field.checked : (field.type === 'number' ? Number(field.value) : field.value.trim());
@@ -159,6 +170,10 @@ function initSettings() {
         remember(el, undefined);   // what it said was about the old settings
         if (!knownState(el)) showState(el, 'Not checked');
     });
+    ['click', 'keyup'].forEach(type => form.addEventListener(type, (e) => {   // a word added or taken off
+        if (!e.target.closest('.tag, .tag-suggestion, [data-words]')) return;
+        if (Object.entries(words()).some(([key, now]) => now.join() !== saved[key].join())) saveBar.hidden = false;
+    }));
     form.addEventListener('invalid', (e) => { const row = e.target.closest('details'); if (row) row.open = true; }, true);
     form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
     form.addEventListener('click', (e) => {

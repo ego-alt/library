@@ -7,7 +7,7 @@
 /* An open row and its settings share one rule, under them. */
 .settings details[open] > .entry { border-bottom-color: transparent; }
 .settings-group {
-    padding: 0 0 var(--space-3) 1.3em;
+    padding: 0 0 var(--space-2) 1.3em;
     border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
 }
 
@@ -16,11 +16,13 @@
 .setting input[type="checkbox"] { margin-left: auto; }
 .settings .entries > li > .setting { border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); }
 .settings .entries > li > .setting:focus-within { border-bottom-color: var(--color-accent); }
-.settings-group .setting { min-height: 38px; font-size: var(--text-sm); color: var(--color-text-muted); }
+/* Everything in an open row is one height, the Test button's too. */
+.settings-group .setting, .connection__foot { min-height: 34px; }
+.settings-group .setting { font-size: var(--text-sm); color: var(--color-text-muted); }
 .setting__value {
     flex: 1;
     min-width: 0;
-    padding: var(--space-2) 0;
+    padding: var(--space-1) 0;
     border: 0;
     border-radius: 0;
     background-color: transparent;
@@ -33,14 +35,23 @@
 .setting__value:focus { outline: none; color: var(--color-text-primary); }
 .setting__value::placeholder { color: var(--color-text-muted); opacity: 0.7; }
 .settings-group .setting:focus-within .setting__name { color: var(--color-accent); }
+/* Release words: a book's tags, without the box and quieter. */
+.setting .tag-input-container { flex: 1; justify-content: flex-end; min-height: 0; padding: var(--space-1) 0; border: 0; background: none; }
+.setting .tags-container { justify-content: flex-end; }
+.setting .tag { background: none; box-shadow: inset 0 0 0 1px var(--color-border); color: var(--color-text-secondary); }
+.setting .tag-input-container input { flex: none; width: 2.5em; min-width: 0; padding-right: 0; color: var(--color-text-primary); font-size: var(--text-sm); text-align: right; }
+.setting .tag-input-container input:focus { width: 7em; }
+.setting .tag-suggestions { left: auto; min-width: 10em; }
 select.setting__value { flex: none; margin-left: auto; padding-right: 1.4em !important; background-position: right 0 center; }
 .setting__value[type="number"] { -moz-appearance: textfield; appearance: textfield; font-variant-numeric: tabular-nums; }
 .setting__value::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .setting__unit { margin-left: calc(-1 * var(--space-2)); color: var(--color-text-muted); font-size: var(--text-sm); }
 .setting__value:placeholder-shown + .setting__unit { display: none; }   /* "no limit", not "no limit MB" */
-.setting__help, .connection__answer { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
-.connection__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
-.connection__answer { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.connection__answer, .connection__signup { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.connection__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.connection__foot .btn { flex: none; min-height: 30px; padding-top: 0; padding-bottom: 0; }
+.connection__answer, .connection__signup { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.connection__answer:empty, .connection__answer:not(:empty) + .connection__signup { display: none; }
 
 /* Pinned to the foot of the window while there are unsaved changes, like
    the details panel's footer. */
