@@ -54,7 +54,17 @@ function initSettings() {
         if (about.folder) el.querySelector('[name$=".folder"]').placeholder = about.folder;
     }
 
+    /** What a service has brought so far, once it's set up. */
+    function tally(el) {
+        const {indexers, services} = saved.tallies;
+        const what = el.dataset.check;
+        const [count, word] = what === 'indexer' ? [indexers[indexerValues(el).name], 'found']
+            : [services[what], ['sabnzbd', 'qbittorrent'].includes(what) ? 'fetched' : 'series'];
+        return count ? `${count} ${word}` : 'nothing yet';
+    }
+
     function showState(el, state, message = '', bad = false) {
+        el.querySelector('[data-tally]').textContent = state === 'Not set up' ? '' : tally(el);
         const side = el.querySelector('.entry__state');
         side.textContent = state;
         side.classList.toggle('is-bad', bad);
@@ -99,9 +109,8 @@ function initSettings() {
 
     // --- Indexers ---
     function nameIndexer(el) {
-        const {name, url, categories, book_categories: books} = indexerValues(el);
+        const {name, url} = indexerValues(el);
         el.querySelector('[data-title]').textContent = name || url || 'New indexer';
-        el.querySelector('[data-does]').textContent = [categories && 'comics', books && 'books'].filter(Boolean).join(' and ');
     }
 
     function addIndexer(indexer = {kind: 'newznab', enabled: true}) {

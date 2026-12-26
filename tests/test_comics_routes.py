@@ -6,7 +6,14 @@ import pytest
 from library import settings
 from library.comics import providers
 from library.comics.models import ComicIssue, ComicProgress, ComicSeries
-from library.downloads.models import DOWNLOADED, SKIPPED, WANTED
+from library.downloads.models import (
+    DL_DONE,
+    DL_FAILED,
+    DOWNLOADED,
+    SKIPPED,
+    WANTED,
+    Download,
+)
 from library.models import db
 from tests.conftest import make_cbz
 
@@ -204,6 +211,14 @@ def test_delete_file_is_admin_only(standard_client, comic_dir, tmp_path):
     db.session.add_all([s, i])
     db.session.commit()
     assert standard_client.delete(f"/comics/api/issues/{i.id}/file").status_code == 403
+
+
+def test_settings_say_what_each_service_has_brought(admin_client, comic_dir):
+    arrived = {"indexer": "Northlight", "client": "sabnzbd", "status": DL_DONE}
+    db.session.add_all([Download(title="a", **arrived), Download(title="b", **arrived), Download(title="c", **{**arrived, "status": DL_FAILED})])
+    db.session.add(ComicSeries(provider="metron", provider_id="1", name="X"))
+    db.session.commit()
+    assert admin_client.get("/api/settings").get_json()["tallies"] == {"indexers": {"Northlight": 2}, "services": {"sabnzbd": 2, "metron": 1}}
 
 
 def test_settings_keep_masked_secrets(admin_client, comic_dir):

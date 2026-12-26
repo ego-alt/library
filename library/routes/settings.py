@@ -3,11 +3,15 @@ to search and download (shared by books and comics), and how comics are
 looked up and written. This is their JSON API."""
 
 from flask import Blueprint, jsonify, request
+from sqlalchemy import func
 
 from .. import settings
 from ..access import json_admin_required
 from ..comics import providers
+from ..comics.models import ComicSeries
 from ..downloads import clients, indexers
+from ..downloads.models import DL_DONE, Download
+from ..models import db
 
 settings_blueprint = Blueprint("settings", __name__)
 
@@ -25,10 +29,23 @@ def _saved_indexer(indexer, saved):
     return {}
 
 
+def _tallies() -> dict:
+    """What each service has brought: downloads that arrived, by the indexer
+    that found them and the client that fetched them, and series by provider."""
+    def count(column, *where):
+        return dict(db.session.query(column, func.count()).filter(column.isnot(None), *where).group_by(column).all())
+
+    arrived = Download.status == DL_DONE
+    return {
+        "indexers": count(Download.indexer, arrived),
+        "services": count(Download.client, arrived) | count(ComicSeries.provider),
+    }
+
+
 @settings_blueprint.get("/api/settings")
 @json_admin_required
 def get_settings():
-    return jsonify(settings.for_browser())
+    return jsonify(settings.for_browser() | {"tallies": _tallies()})
 
 
 @settings_blueprint.put("/api/settings")
@@ -64,7 +81,7 @@ def put_settings():
         if isinstance(data.get(key), str):
             data[key] = [w.strip() for w in data[key].split(",") if w.strip()]
     settings.set_many(data)
-    return jsonify(settings.for_browser())
+    return jsonify(settings.for_browser() | {"tallies": _tallies()})
 
 
 @settings_blueprint.post("/api/settings/test")
