@@ -299,7 +299,7 @@ def test_an_indexer_says_what_it_is(app):
 
     transport = httpx.MockTransport(handler)
     about = indexers.check({"url": "https://n.example", "api_key": "good", "categories": ""}, transport)
-    assert about == {"name": "Northlight", "categories": "107030", "book_categories": "7020", "message": "Has comics and books."}
+    assert about == {"name": "Northlight", "categories": "107030", "book_categories": "7020"}
     with pytest.raises(indexers.IndexerError, match="refused the API key"):
         indexers.check({"url": "https://n.example", "api_key": "bad"}, transport)
 

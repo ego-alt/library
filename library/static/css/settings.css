@@ -47,9 +47,9 @@ select.setting__value { flex: none; margin-left: auto; padding-right: 0 !importa
 .setting .tag-input-container input:focus { width: 6em; }
 .setting .tag-suggestions { left: auto; min-width: 10em; }
 .connection__answer, .connection__signup { margin: 0; padding: 6px 0; line-height: 1.5; overflow-wrap: anywhere; color: var(--color-text-muted); font-size: var(--text-sm); }
-.connection__foot:not(:has(.connection__signup, .connection__answer:not(:empty))) { display: none; }
+.connection__foot:not(:has(.connection__signup:not([hidden]), .connection__answer:not(:empty))) { display: none; }
 .connection:not(.is-new) [data-new-only] { display: none; }
-.connection__answer:empty, .connection__answer:not(:empty) + .connection__signup { display: none; }
+.connection__answer:empty { display: none; }
 
 /* Pinned to the foot of the window while there are unsaved changes, like
    the details panel's footer. */

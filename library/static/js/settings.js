@@ -66,6 +66,7 @@ function initSettings() {
         side.textContent = state;
         side.classList.toggle('is-bad', bad);
         el.querySelector('.connection__answer').textContent = message;
+        el.querySelector('.connection__signup')?.toggleAttribute('hidden', state !== 'Not set up');
     }
 
     /** The row's state without asking anyone, or false if that takes a try. */

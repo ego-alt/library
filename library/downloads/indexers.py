@@ -168,7 +168,7 @@ def check(indexer: dict, transport: httpx.BaseTransport | None = None) -> dict:
         "categories": _listed(caps, COMICS_CATEGORY, "comic"),
         "book_categories": _listed(caps, BOOKS_CATEGORY, "ebook"),
     }
-    has = [word for word, key in (("comics", "categories"), ("books", "book_categories")) if about[key]]
-    search({**{k: v for k, v in about.items() if v}, **{k: v for k, v in indexer.items() if v}, "name": "It"}, "the", "comic" if has[:1] == ["comics"] else "book", transport)
-    about["message"] = f"Has {' and '.join(has)}." if has else "It lists neither comics nor books."
+    search({**{k: v for k, v in about.items() if v}, **{k: v for k, v in indexer.items() if v}, "name": "It"}, "the", "comic" if about["categories"] else "book", transport)
+    if not (about["categories"] or about["book_categories"]):
+        about["message"] = "It lists neither comics nor books."
     return about

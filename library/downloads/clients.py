@@ -58,20 +58,17 @@ class Client:
             return local + path[len(remote):]
         return path
 
-    def _checked(self, version: str, categories: list[str]) -> dict:
-        """What Settings shows: the version, the categories to choose from and
-        whether this app can reach the finished downloads."""
-        about = {"message": f"{self.label} {version}.", "categories": categories}
+    def _checked(self, categories: list[str]) -> dict:
+        """What Settings shows: the categories to choose from, and a problem if
+        this app can't reach the finished downloads."""
+        about = {"categories": categories}
         try:
             about["folder"] = self.finished_folder()
         except ClientError:
             return about
         path = self.seen_here(about["folder"])
-        if path and path.startswith("/"):
-            if os.path.isdir(path):
-                about["message"] += " This app can see its folder."
-            else:
-                about |= {"problem": "Folder not found", "message": f"{about['message']} This app can't see {path}."}
+        if path and path.startswith("/") and not os.path.isdir(path):
+            about |= {"problem": "Folder not found", "message": f"This app can't see {path}."}
         return about
 
 
@@ -103,8 +100,7 @@ class SABnzbd(Client):
         return (self._call("fullstatus", skip_dashboard=1).get("status") or {}).get("completedir")
 
     def check(self) -> dict:
-        version = self._call("version").get("version")
-        return self._checked(version, [c for c in self._call("get_cats").get("categories") or [] if c != "*"])
+        return self._checked([c for c in self._call("get_cats").get("categories") or [] if c != "*"])
 
     def add(self, url: str, title: str, download_id: int, protocol: str = "usenet", kind: str = "comic") -> str:
         data = self._call("addurl", name=url, nzbname=f"{title} [shelves-{download_id}]", cat=category(self.config, kind))
@@ -183,8 +179,7 @@ class QBittorrent(Client):
         return self._request("GET", "app/defaultSavePath").text.strip()
 
     def check(self) -> dict:
-        version = self._request("GET", "app/version").text.strip()
-        return self._checked(version, sorted(self._request("GET", "torrents/categories").json()))
+        return self._checked(sorted(self._request("GET", "torrents/categories").json()))
 
     def add(self, url: str, title: str, download_id: int, protocol: str = "usenet", kind: str = "comic") -> str:
         tag = f"shelves-{download_id}"
