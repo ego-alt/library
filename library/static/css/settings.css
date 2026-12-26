@@ -9,7 +9,7 @@
 .entry__tally:empty { display: none; }
 .entry__tally { overflow: hidden; color: var(--color-text-secondary); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 /* What's edited in place, not opened, sits on a pane of the shelf's glass. */
-.settings .tile { padding: 0 var(--space-3); background: var(--glass-lit); }
+.settings .tile { margin-top: var(--space-2); padding: 0 var(--space-3); background: var(--glass-lit); }
 .dark-mode .settings .tile { background: color-mix(in srgb, var(--glass-lit) 45%, transparent); }
 .tile > li:last-child { border-bottom-color: transparent; }
 .tile .setting { min-height: 36px; }
