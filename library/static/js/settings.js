@@ -57,7 +57,7 @@ function initSettings() {
     /** What a service has brought so far. */
     function tally(el) {
         const {check, brought} = el.dataset;
-        return `${saved.tallies[brought][indexerValues(el).name || check] || '—'} ${brought}`;
+        return `${saved.tallies[brought][indexerValues(el).name || check] || '-'} ${brought}`;
     }
 
     function showState(el, state, message = '', bad = false) {
