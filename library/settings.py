@@ -21,11 +21,13 @@ DEFAULTS = {
     #  "categories" (comics, 7030 on most), "book_categories" (ebooks, 7020)}
     "indexers": [],
     # Where grabs go: usenet results to SABnzbd, torrents to qBittorrent,
-    # each filing comics and books under their own category.
+    # each filing comics and books under their own category. "folder" is where
+    # this app sees the client's finished downloads, when that isn't where the
+    # client says they are.
     "sabnzbd": {"url": "", "api_key": "", "category": "comics", "book_category": "books"},
     "qbittorrent": {"url": "", "username": "", "password": "", "category": "comics", "book_category": "books"},
-    # The client sees its download folder at remote_path; this app sees the
-    # same folder at local_path.
+    # Where a client's finished downloads are, before each client had its own
+    # "folder" (see get).
     "path_map": {"remote_path": "", "local_path": ""},
     # Releases: preferred words raise a release's score, rejected ones rule it out.
     "preferred_words": ["digital"],
@@ -38,6 +40,8 @@ DEFAULTS = {
     "search_interval_hours": 6,
 }
 
+CLIENTS = ("sabnzbd", "qbittorrent")
+
 # Values never sent back to the browser as they are.
 SECRETS = ("comicvine_api_key", "metron_password")
 _ENV = {
@@ -48,6 +52,14 @@ _ENV = {
 
 
 def get(key: str):
+    value = _stored(key)
+    if key in CLIENTS and "folder" not in value:
+        shared = _stored("path_map")
+        value |= {"folder": shared["local_path"], "remote_folder": shared["remote_path"]}
+    return value
+
+
+def _stored(key: str):
     row = db.session.get(Setting, key)
     if row is not None:
         value = row.data

@@ -16,7 +16,7 @@
 .setting input[type="checkbox"] { margin-left: auto; }
 .settings .entries > li > .setting { border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); }
 .settings .entries > li > .setting:focus-within { border-bottom-color: var(--color-accent); }
-/* Everything in an open row is one height, the Test button's too. */
+/* Everything in an open row is one height. */
 .settings-group .setting, .connection__foot { min-height: 34px; }
 .settings-group .setting { font-size: var(--text-sm); color: var(--color-text-muted); }
 .setting__value {
@@ -49,8 +49,10 @@ select.setting__value { flex: none; margin-left: auto; padding-right: 1.4em !imp
 .setting__value:placeholder-shown + .setting__unit { display: none; }   /* "no limit", not "no limit MB" */
 .connection__answer, .connection__signup { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
 .connection__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
-.connection__foot .btn { flex: none; min-height: 30px; padding-top: 0; padding-bottom: 0; }
+.connection__foot .btn { flex: none; min-height: 30px; padding: 0; border: 0; font-size: var(--text-sm); }
 .connection__answer, .connection__signup { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.connection__foot:not(:has(.btn, .connection__signup, .connection__answer:not(:empty))) { display: none; }
+.connection:not(.is-new) [data-new-only] { display: none; }
 .connection__answer:empty, .connection__answer:not(:empty) + .connection__signup { display: none; }
 
 /* Pinned to the foot of the window while there are unsaved changes, like

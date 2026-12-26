@@ -71,27 +71,27 @@ def put_settings():
 @json_admin_required
 def test_settings():
     """Try a provider, indexer or client with the values on the form, saved
-    or not. Masked secrets ("••••1234") stand for the saved ones."""
+    or not, and pass on what it says about itself. Masked secrets ("••••1234") stand for the saved ones."""
     data = request.get_json(silent=True) or {}
     what, values = data.get("what"), data.get("values") or {}
     current = settings.get_all()
     try:
         if what == "comicvine":
             providers.ComicVine(_merge_secret(values.get("comicvine_api_key", ""), current["comicvine_api_key"])).search_series("batman")
-            message = "ComicVine answered."
+            about = {"message": "ComicVine answered."}
         elif what == "metron":
             providers.Metron(values.get("metron_username", ""), _merge_secret(values.get("metron_password", ""), current["metron_password"])).search_series("batman")
-            message = "Metron answered."
+            about = {"message": "Metron answered."}
         elif what == "indexer":
-            indexer = {"categories": indexers.COMICS_CATEGORY, **values}
+            indexer = dict(values)
             indexer["api_key"] = _merge_secret(values.get("api_key", ""), _saved_indexer(values, current["indexers"]).get("api_key", ""))
-            message = indexers.test(indexer)
+            about = indexers.check(indexer)
         elif what == "sabnzbd":
-            message = clients.SABnzbd({**values, "api_key": _merge_secret(values.get("api_key", ""), current["sabnzbd"].get("api_key", ""))}).test()
+            about = clients.SABnzbd({**values, "api_key": _merge_secret(values.get("api_key", ""), current["sabnzbd"].get("api_key", ""))}).check()
         elif what == "qbittorrent":
-            message = clients.QBittorrent({**values, "password": _merge_secret(values.get("password", ""), current["qbittorrent"].get("password", ""))}).test()
+            about = clients.QBittorrent({**values, "password": _merge_secret(values.get("password", ""), current["qbittorrent"].get("password", ""))}).check()
         else:
             return jsonify({"error": "Nothing to test here."}), 400
     except (providers.ProviderError, indexers.IndexerError, clients.ClientError) as e:
         return jsonify({"error": str(e)}), 502
-    return jsonify({"message": message})
+    return jsonify(about)

@@ -55,7 +55,7 @@ def test_parse_feed():
 
 
 def test_parse_feed_error():
-    with pytest.raises(indexers.IndexerError, match="Incorrect user credentials"):
+    with pytest.raises(indexers.IndexerError, match="refused the API key"):
         indexers.parse_feed('<error code="100" description="Incorrect user credentials"/>', "Geek", "usenet")
 
 
@@ -257,10 +257,51 @@ def test_sabnzbd_client(app):
     assert state.state == "done" and state.path == "/downloads/complete/Saga 066"
 
 
-def test_path_mapping(app):
-    settings.set_many({"path_map": {"remote_path": "/downloads", "local_path": "/data/downloads"}})
-    assert clients.map_path("/downloads/complete/x") == "/data/downloads/complete/x"
-    assert clients.map_path("/downloadsother/x") == "/downloadsother/x"
+def test_finished_folders_as_this_app_sees_them(app, tmp_path):
+    def handler(request):
+        mode = request.url.params["mode"]
+        return httpx.Response(200, json={"version": "4.5", "categories": ["*", "comics", "novels"], "status": {"completedir": "/downloads/complete"}} if mode != "history" else {})
+
+    def sab(**config):
+        return clients.SABnzbd({"url": "http://sab:8080", "api_key": "k", **config}, transport=httpx.MockTransport(handler))
+
+    # The client's own word for its folder, unless Settings holds another.
+    assert sab(folder="/data/done").seen_here("/downloads/complete/x") == "/data/done/x"
+    assert sab(folder="/data/done", remote_folder="/downloads").seen_here("/downloads/complete/x") == "/data/done/complete/x"
+    assert sab(folder="/data/done").seen_here("/downloadsother/x") == "/downloadsother/x"
+    assert sab().seen_here("/downloads/complete/x") == "/downloads/complete/x"
+
+    about = sab(folder=str(tmp_path)).check()
+    assert about["categories"] == ["comics", "novels"] and about["folder"] == "/downloads/complete" and "problem" not in about
+    assert sab(folder=str(tmp_path / "gone")).check()["problem"] == "Folder not found"
+    # A folder that's here, but isn't where this client saves.
+    assert sab(folder=str(tmp_path), remote_folder="/torrents").check()["problem"] == "Folder not found"
+
+
+def test_a_mapping_shared_by_both_clients_still_counts(app):
+    settings.set_many({"path_map": {"remote_path": "/downloads", "local_path": "/data/downloads"}, "sabnzbd": {"url": "http://sab:8080", "api_key": "k"}})
+    assert settings.get("sabnzbd")["folder"] == "/data/downloads"
+    assert clients.client_for("usenet").seen_here("/downloads/complete/x") == "/data/downloads/complete/x"
+    settings.set_many({"sabnzbd": {"url": "http://sab:8080", "api_key": "k", "folder": "", "remote_folder": ""}})
+    assert settings.get("sabnzbd")["folder"] == ""
+
+
+def test_an_indexer_says_what_it_is(app):
+    caps = '<caps><server title="Northlight"/><categories><category id="7000" name="Books"><subcat id="7020" name="EBook"/><subcat id="107030" name="Comics"/></category></categories></caps>'
+
+    def handler(request):
+        if request.url.params["t"] == "caps":
+            return httpx.Response(200, text=caps)
+        if request.url.params["apikey"] != "good":
+            return httpx.Response(200, text='<error code="100" description="Incorrect user credentials"/>')
+        assert request.url.params["cat"] == "107030"
+        return httpx.Response(200, text="<rss><channel/></rss>")
+
+    transport = httpx.MockTransport(handler)
+    about = indexers.check({"url": "https://n.example", "api_key": "good", "categories": ""}, transport)
+    assert about == {"name": "Northlight", "categories": "107030", "book_categories": "7020", "message": "Has comics and books."}
+    with pytest.raises(indexers.IndexerError, match="refused the API key"):
+        indexers.check({"url": "https://n.example", "api_key": "bad"}, transport)
 
 
 def _qbittorrent(handler):
@@ -303,7 +344,7 @@ def test_qbittorrent_client_rejects_refused_login(app):
 
     qb = _qbittorrent(handler)
     with pytest.raises(clients.ClientError):
-        qb.test()
+        qb.check()
 
 
 def test_comicvine_provider():

@@ -1,11 +1,19 @@
 {# Settings, the tab beside Downloads: every setting is a row, its name on the
    left and its value on the right. A connection's row says whether it's
-   working and opens to edit (settings.js). #}
+   working and opens to what only you know: the rest it finds out itself
+   (settings.js). #}
 {% macro field(label, name, type='text', unit='', attr='name') %}
 <label class="setting"><span class="setting__name">{{ label }}</span><input class="setting__value" {{ attr }}="{{ name }}" type="{{ type }}" autocomplete="off" spellcheck="false"{{ kwargs|xmlattr }}>{% if unit %}<span class="setting__unit">{{ unit }}</span>{% endif %}</label>
 {% endmacro %}
 {% macro tick(label, name, attr='name') %}
 <label class="setting"><span class="setting__name">{{ label }}</span><input type="checkbox" {{ attr }}="{{ name }}"></label>
+{% endmacro %}
+{% macro client_fields(name) %}
+{% for label, key, usual in (('File comics under', 'category', 'comics'), ('File books under', 'book_category', 'books')) %}
+<label class="setting"><span class="setting__name">{{ label }}</span><select class="setting__value" name="{{ name }}.{{ key }}"><option>{{ usual }}</option></select></label>
+{% endfor %}
+{{ field('Finished downloads', name ~ '.folder', placeholder='where it says') }}
+<input type="hidden" name="{{ name }}.remote_folder">
 {% endmacro %}
 {% macro words(label, name) %}
 <div class="setting" data-words="{{ name }}"><span class="setting__name">{{ label }}</span><div class="tag-input-container"><div class="tags-container"></div><input type="text" placeholder="add" aria-label="{{ label }}: add a word" autocomplete="off" autocapitalize="off"></div></div>
@@ -20,7 +28,6 @@
                 <p class="connection__answer"></p>
                 {% if signup %}<p class="connection__signup">Free at <a href="https://{{ signup[1] }}" target="_blank" rel="noopener noreferrer">{{ signup[0] }}</a></p>{% endif %}
                 {% if what == 'indexer' %}<button type="button" class="btn btn-ghost danger-text" data-remove>Remove</button>{% endif %}
-                <button type="button" class="btn btn-secondary" data-test>Test</button>
             </div>
         </div>
     </details>
@@ -39,25 +46,14 @@
             {% call connection('sabnzbd', 'SABnzbd', 'usenet') %}
                 {{ field('Address', 'sabnzbd.url', 'url', placeholder='http://192.168.1.20:8080') }}
                 {{ field('API key', 'sabnzbd.api_key') }}
-                {{ field('Category for comics', 'sabnzbd.category') }}
-                {{ field('Category for books', 'sabnzbd.book_category') }}
+                {{ client_fields('sabnzbd') }}
             {% endcall %}
             {% call connection('qbittorrent', 'qBittorrent', 'torrents') %}
                 {{ field('Address', 'qbittorrent.url', 'url', placeholder='http://192.168.1.20:8081') }}
                 {{ field('Username', 'qbittorrent.username') }}
                 {{ field('Password', 'qbittorrent.password', 'password') }}
-                {{ field('Category for comics', 'qbittorrent.category') }}
-                {{ field('Category for books', 'qbittorrent.book_category') }}
+                {{ client_fields('qbittorrent') }}
             {% endcall %}
-            <li class="entry-group">
-                <details>
-                    <summary class="entry"><span class="entry__title"><span class="entry__fold disclosure" aria-hidden="true"></span>Finished downloads</span><span class="entry__side" id="finishedFolder"></span></summary>
-                    <div class="settings-group">
-                        {{ field('The client calls it', 'path_map.remote_path', placeholder='/downloads/complete') }}
-                        {{ field('This app calls it', 'path_map.local_path', placeholder='/data/downloads/complete') }}
-                    </div>
-                </details>
-            </li>
         </ol>
     </section>
 
@@ -101,12 +97,10 @@
 
 <template id="indexerTemplate">
     {% call connection('indexer') %}
-        {{ field('Name', 'name', attr='data-key') }}
-        <label class="setting"><span class="setting__name">Kind</span><select class="setting__value" data-key="kind"><option value="newznab">Newznab (usenet)</option><option value="torznab">Torznab (torrents)</option></select></label>
+        <label class="setting" data-new-only><span class="setting__name">Finds</span><select class="setting__value" data-key="kind"><option value="newznab">usenet</option><option value="torznab">torrents</option></select></label>
         {{ field('Address', 'url', 'url', attr='data-key', placeholder='https://api.example.com') }}
         {{ field('API key', 'api_key', attr='data-key') }}
-        {{ field('Categories for comics', 'categories', attr='data-key', placeholder='7030') }}
-        {{ field('Categories for books', 'book_categories', attr='data-key', placeholder='7020') }}
-        {{ tick('Use this indexer', 'enabled', attr='data-key') }}
+        {{ tick('Use it', 'enabled', attr='data-key') }}
+        {% for key in ('name', 'categories', 'book_categories') %}<input type="hidden" data-key="{{ key }}">{% endfor %}
     {% endcall %}
 </template>

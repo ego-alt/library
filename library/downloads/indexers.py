@@ -67,13 +67,20 @@ def _attrs(item: ET.Element) -> dict:
     return attrs
 
 
+def _refusal(indexer: str, error: ET.Element) -> str:
+    """An API's <error> as a sentence; codes 100 to 102 are about the key."""
+    if error.get("code") in ("100", "101", "102"):
+        return f"{indexer} refused the API key."
+    return f"{indexer}: {error.get('description') or error.get('code')}"
+
+
 def parse_feed(xml: bytes | str, indexer: str, protocol: str) -> list[Release]:
     try:
         root = ET.fromstring(xml)
     except ET.ParseError as e:
         raise IndexerError(f"{indexer} answered something that isn't a feed.") from e
     if root.tag == "error":
-        raise IndexerError(f"{indexer}: {root.get('description') or root.get('code')}")
+        raise IndexerError(_refusal(indexer, root))
     releases = []
     for item in root.iter("item"):
         title = (item.findtext("title") or "").strip()
@@ -129,22 +136,39 @@ def search(indexer: dict, query: str, kind: str = "comic", transport: httpx.Base
     return parse_feed(response.content, name, protocol)
 
 
-def test(indexer: dict, transport: httpx.BaseTransport | None = None) -> str:
-    """Check an indexer answers; returns a sentence for Settings."""
-    kind = indexer.get("kind", "newznab")
+def _listed(caps: ET.Element, standard: str, name: str) -> str:
+    """The category an indexer keeps something under: the standard number, or
+    the one it gave that name."""
+    found = [c for tag in ("subcat", "category") for c in caps.iter(tag)]
+    if any(c.get("id") == standard for c in found):
+        return standard
+    return next((c.get("id") for c in found if name in (c.get("name") or "").lower().replace("-", "")), "")
+
+
+def check(indexer: dict, transport: httpx.BaseTransport | None = None) -> dict:
+    """Ask an indexer about itself, for Settings: its name and its categories
+    for comics and books, then one search, which is what needs the key."""
     try:
         response = _ask(indexer, transport, 20, t="caps")
     except httpx.HTTPError as e:
-        raise IndexerError(f"Didn't answer ({e.__class__.__name__}).") from e
+        raise IndexerError("It isn't answering. Check the address.") from e
+    if response.status_code in (401, 403):
+        raise IndexerError("It refused the API key.")
     if response.status_code >= 400:
-        raise IndexerError(f"Answered {response.status_code}.")
+        raise IndexerError(f"It answered {response.status_code}.")
     try:
-        root = ET.fromstring(response.content)
+        caps = ET.fromstring(response.content)
     except ET.ParseError as e:
-        raise IndexerError("That isn't a Newznab or Torznab API.") from e
-    if root.tag == "error":
-        raise IndexerError(root.get("description") or "It refused.")
-    listed = {c.get("id") for c in root.iter("subcat")} | {c.get("id") for c in root.iter("category")}
-    missing = [name for name, cat in (("Comics, 7030", COMICS_CATEGORY), ("Ebooks, 7020", BOOKS_CATEGORY)) if cat not in listed]
-    note = f" (it doesn't list {' or '.join(missing)}: set the category it uses)" if missing else ""
-    return f"Connected to a {'Torznab' if kind == 'torznab' else 'Newznab'} indexer{note}."
+        raise IndexerError("That address isn't an indexer's API.") from e
+    if caps.tag == "error":
+        raise IndexerError(_refusal("It", caps))
+    server = caps.find("server")
+    about = {
+        "name": (server.get("title") or "").strip() if server is not None else "",
+        "categories": _listed(caps, COMICS_CATEGORY, "comic"),
+        "book_categories": _listed(caps, BOOKS_CATEGORY, "ebook"),
+    }
+    has = [word for word, key in (("comics", "categories"), ("books", "book_categories")) if about[key]]
+    search({**{k: v for k, v in about.items() if v}, **{k: v for k, v in indexer.items() if v}, "name": "It"}, "the", "comic" if has[:1] == ["comics"] else "book", transport)
+    about["message"] = f"Has {' and '.join(has)}." if has else "It lists neither comics nor books."
+    return about

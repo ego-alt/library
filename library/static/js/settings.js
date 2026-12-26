@@ -1,7 +1,8 @@
 // Settings: one form saved as a whole, with a Save bar that shows only when
-// something has changed. Each connection's row says whether it's working:
-// it's tried when the page opens (at most every ten minutes) and by its Test
-// button, with what's on the form, saved or not. Helpers are in ui.js.
+// something has changed. Each connection's row says whether it's working: it's
+// tried when the page opens (one that works, at most every ten minutes) and
+// when you've changed it, saved or not. What it says about itself (its name,
+// its categories, its folder) fills in the rest. Helpers are in ui.js.
 
 const settingsApi = (path, options) => apiFetch(`/api/settings${path}`, options);
 
@@ -13,7 +14,7 @@ function initSettings() {
     let saved = null;  // what the server last sent, to discard back to
 
     // --- Connections ---
-    const TRIED = 'settings-tried';   // "sabnzbd http://…" → {at, bad, message}
+    const TRIED = 'settings-tried';   // "sabnzbd http://…" → {at, message, …what it said}
     const TEN_MINUTES = 10 * 60 * 1000;
     const tried = JSON.parse(localStorage.getItem(TRIED) || '{}');
 
@@ -35,6 +36,24 @@ function initSettings() {
         localStorage.setItem(TRIED, JSON.stringify(tried));
     }
 
+    /** A list's choices: what the client has, and what's saved. */
+    function offer(select, choices) {
+        const value = select.value;
+        select.replaceChildren(...[...new Set([...choices, value])].filter(Boolean).map(c => h('option', {}, c)));
+        select.value = value;
+    }
+
+    /** What a connection said about itself, put where it belongs. */
+    function showAnswer(el, about) {
+        showState(el, about.problem || 'Working', about.message, Boolean(about.problem));
+        if (el.dataset.check === 'indexer') {
+            el.querySelectorAll('[type="hidden"]').forEach(field => { field.value ||= about[field.dataset.key] || (field.dataset.key === 'name' ? new URL(indexerValues(el).url).host : ''); });
+            nameIndexer(el);
+        }
+        if (about.categories?.length && el.dataset.check !== 'indexer') el.querySelectorAll('select').forEach(select => offer(select, about.categories));
+        if (about.folder) el.querySelector('[name$=".folder"]').placeholder = about.folder;
+    }
+
     function showState(el, state, message = '', bad = false) {
         const side = el.querySelector('.entry__state');
         side.textContent = state;
@@ -44,33 +63,29 @@ function initSettings() {
 
     /** The row's state without asking anyone, or false if that takes a try. */
     function knownState(el) {
-        const {url, enabled, comicvine_api_key: key, metron_username: name} = connectionValues(el);
-        if (!(url || key || name)) showState(el, 'Not set up');
+        const {url, api_key: urlKey = 'none needed', enabled, comicvine_api_key: key, metron_username: name, metron_password: password} = connectionValues(el);
+        if (!((url && urlKey) || key || (name && password))) showState(el, 'Not set up');
         else if (enabled === false) showState(el, 'Off');
         else {
             const last = tried[triedKey(el)];
             if (!last || Date.now() - last.at > TEN_MINUTES) return false;
-            showState(el, last.bad ? 'Not working' : 'Working', last.message, last.bad);
+            showAnswer(el, last);
         }
         return true;
     }
 
     async function tryConnection(el) {
         showState(el, 'Checking…');
-        const button = el.querySelector('[data-test]');
-        await busy(button, async () => {
-            const result = {at: Date.now(), bad: false};
-            const values = connectionValues(el);
-            try {
-                result.message = (await settingsApi('/test', {method: 'POST', body: {what: el.dataset.check, values}})).message;
-            } catch (e) {
-                if (e.status !== 502) { showState(el, 'Not checked', e.message); return; }   // the library, not the connection
-                Object.assign(result, {bad: true, message: e.message});
-            }
-            if (JSON.stringify(connectionValues(el)) !== JSON.stringify(values)) return;   // edited meanwhile
-            remember(el, result);
-            showState(el, result.bad ? 'Not working' : 'Working', result.message, result.bad);
-        });
+        const values = connectionValues(el);
+        const edited = () => JSON.stringify(connectionValues(el)) !== JSON.stringify(values);   // meanwhile
+        try {
+            const about = await settingsApi('/test', {method: 'POST', body: {what: el.dataset.check, values}});
+            if (edited()) return;
+            remember(el, about.problem ? undefined : {...about, at: Date.now()});
+            showAnswer(el, about);
+        } catch (e) {
+            if (!edited()) showState(el, e.status === 502 ? 'Not working' : 'Not checked', e.message, e.status === 502);
+        }
     }
 
     /** Every connection's state, trying two at a time those not tried lately. */
@@ -89,7 +104,7 @@ function initSettings() {
         el.querySelector('[data-kind]').textContent = kind === 'torznab' ? '· torrents' : '· usenet';
     }
 
-    function addIndexer(indexer = {kind: 'newznab', enabled: true, categories: '7030', book_categories: '7020'}) {
+    function addIndexer(indexer = {kind: 'newznab', enabled: true}) {
         const el = template.content.firstElementChild.cloneNode(true);
         el.querySelectorAll('[data-key]').forEach(field => {
             const value = indexer[field.dataset.key];
@@ -115,10 +130,6 @@ function initSettings() {
     const words = () => Object.fromEntries(wordBoxes.map(({key, input, tags}) => [key, tagValues(input, tags)]));
 
     // --- Filling, collecting, saving ---
-    function showFolder() {
-        document.getElementById('finishedFolder').textContent = form.elements['path_map.local_path'].value || 'Same folder';
-    }
-
     function fill(values) {
         saved = values;
         form.querySelectorAll('[name]').forEach(field => {
@@ -126,7 +137,10 @@ function initSettings() {
             const value = sub ? (values[key] || {})[sub] : values[key];
             if (field.type === 'checkbox') field.checked = Boolean(value);
             else if (field.type === 'number') field.value = value || '';   // 0: no limit
-            else field.value = value ?? '';
+            else {
+                if (field.tagName === 'SELECT' && value) offer(field, [value]);
+                field.value = value ?? '';
+            }
         });
         wordBoxes.forEach(({key, input, tags}) => {
             tags.replaceChildren();
@@ -135,7 +149,6 @@ function initSettings() {
         });
         indexerList.replaceChildren();
         values.indexers.forEach(i => addIndexer(i));
-        showFolder();
         saveBar.hidden = true;
         checkAll();
     }
@@ -155,6 +168,7 @@ function initSettings() {
     async function save() {
         await busy(saveBar.querySelector('[type="submit"]'), async () => {
             try {
+                await Promise.race([Promise.all(trying), new Promise(done => setTimeout(done, 8000))]);   // a new indexer's name
                 fill(await settingsApi('', {method: 'PUT', body: collect()}));
                 showToast('Settings saved');
             } catch (e) { showToast(e.message, 'error'); }
@@ -163,12 +177,20 @@ function initSettings() {
 
     form.addEventListener('input', (e) => {
         saveBar.hidden = false;
-        showFolder();
         const el = e.target.closest('[data-check]');
         if (!el) return;
-        if (el.dataset.check === 'indexer') nameIndexer(el);
+        if (e.target.name?.endsWith('.folder')) form.elements[e.target.name.replace('.folder', '.remote_folder')].value = '';   // the client's own word for it
+        if (e.target.dataset.key === 'url') el.querySelectorAll('[data-key$="categories"]').forEach(field => { field.value = ''; });
         remember(el, undefined);   // what it said was about the old settings
         if (!knownState(el)) showState(el, 'Not checked');
+    });
+    const trying = new Set();
+    form.addEventListener('change', (e) => {
+        const el = e.target.closest('[data-check]');
+        if (!el || knownState(el)) return;
+        const attempt = tryConnection(el);
+        trying.add(attempt);
+        attempt.finally(() => trying.delete(attempt));
     });
     ['click', 'keyup'].forEach(type => form.addEventListener(type, (e) => {   // a word added or taken off
         if (!e.target.closest('.tag, .tag-suggestion, [data-words]')) return;
@@ -177,16 +199,17 @@ function initSettings() {
     form.addEventListener('invalid', (e) => { const row = e.target.closest('details'); if (row) row.open = true; }, true);
     form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
     form.addEventListener('click', (e) => {
-        const el = e.target.closest('[data-check]');
-        if (e.target.closest('[data-test]')) tryConnection(el);
-        if (e.target.closest('[data-remove]')) { el.remove(); saveBar.hidden = false; }
+        if (!e.target.closest('[data-remove]')) return;
+        e.target.closest('[data-check]').remove();
+        saveBar.hidden = false;
     });
     document.getElementById('discardSettings').addEventListener('click', () => fill(saved));
     document.getElementById('addIndexer').addEventListener('click', () => {
         const el = addIndexer();
+        el.classList.add('is-new');
         knownState(el);
         el.querySelector('details').open = true;
-        el.querySelector('[data-key="name"]').focus();
+        el.querySelector('[data-key="url"]').focus();
         saveBar.hidden = false;
     });
     window.addEventListener('beforeunload', (e) => { if (!saveBar.hidden) e.preventDefault(); });

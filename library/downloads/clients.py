@@ -35,24 +35,54 @@ def category(config: dict, kind: str) -> str:
     return config.get("category") or "comics"
 
 
-def map_path(path: str | None) -> str | None:
-    """A path the client reported, as this app sees it."""
-    if not path:
+class Client:
+    """What both clients share: where their finished downloads are."""
+
+    label = ""
+
+    def __init__(self, config: dict):
+        self.config = config
+
+    def finished_folder(self) -> str | None:
+        """Where the client says it leaves finished downloads."""
+        raise NotImplementedError
+
+    def seen_here(self, path: str | None) -> str | None:
+        """A path the client reported, as this app sees it: the same folder can
+        have another name in another container (Settings: Finished downloads)."""
+        local = (self.config.get("folder") or "").rstrip("/")
+        if not path or not local:
+            return path
+        remote = (self.config.get("remote_folder") or self.finished_folder() or "").rstrip("/")
+        if remote and (path == remote or path.startswith(remote + "/")):
+            return local + path[len(remote):]
         return path
-    mapping = settings.get("path_map")
-    remote, local = (mapping.get("remote_path") or "").rstrip("/"), (mapping.get("local_path") or "").rstrip("/")
-    if remote and (path == remote or path.startswith(remote + "/")):
-        return local + path[len(remote):]
-    return path
+
+    def _checked(self, version: str, categories: list[str]) -> dict:
+        """What Settings shows: the version, the categories to choose from and
+        whether this app can reach the finished downloads."""
+        about = {"message": f"{self.label} {version}.", "categories": categories}
+        try:
+            about["folder"] = self.finished_folder()
+        except ClientError:
+            return about
+        path = self.seen_here(about["folder"])
+        if path and path.startswith("/"):
+            if os.path.isdir(path):
+                about["message"] += " This app can see its folder."
+            else:
+                about |= {"problem": "Folder not found", "message": f"{about['message']} This app can't see {path}."}
+        return about
 
 
-class SABnzbd:
+class SABnzbd(Client):
     name = "sabnzbd"
+    label = "SABnzbd"
 
     def __init__(self, config: dict, transport: httpx.BaseTransport | None = None):
         if not config.get("url") or not config.get("api_key"):
             raise ClientError("SABnzbd isn't set up.")
-        self.config = config
+        super().__init__(config)
         self.url = newznab_url(config["url"])
         self.http = http_client(transport)
 
@@ -69,9 +99,12 @@ class SABnzbd:
             raise ClientError(f"SABnzbd: {data['error']}")
         return data
 
-    def test(self) -> str:
+    def finished_folder(self) -> str | None:
+        return (self._call("fullstatus", skip_dashboard=1).get("status") or {}).get("completedir")
+
+    def check(self) -> dict:
         version = self._call("version").get("version")
-        return f"Connected to SABnzbd {version}."
+        return self._checked(version, [c for c in self._call("get_cats").get("categories") or [] if c != "*"])
 
     def add(self, url: str, title: str, download_id: int, protocol: str = "usenet", kind: str = "comic") -> str:
         data = self._call("addurl", name=url, nzbname=f"{title} [shelves-{download_id}]", cat=category(self.config, kind))
@@ -91,7 +124,7 @@ class SABnzbd:
                 continue
             status = slot.get("status")
             if status == "Completed":
-                return JobState("done", 1.0, map_path(slot.get("storage")))
+                return JobState("done", 1.0, self.seen_here(slot.get("storage")))
             if status == "Failed":
                 return JobState("failed", error=f"SABnzbd couldn't finish it ({slot['fail_message']})." if slot.get("fail_message") else "SABnzbd couldn't finish it.")
             # Verifying, Repairing, Extracting, Moving…
@@ -110,8 +143,9 @@ def plain_error(error: str | None) -> str | None:
     return error
 
 
-class QBittorrent:
+class QBittorrent(Client):
     name = "qbittorrent"
+    label = "qBittorrent"
     _DONE = {"uploading", "stalledUP", "pausedUP", "stoppedUP", "queuedUP", "forcedUP", "checkingUP"}
     _FAILED = {"error", "missingFiles"}
     _WHY = {"missingFiles": "Its files went missing from qBittorrent.", "error": "qBittorrent ran into an error with it."}
@@ -119,7 +153,7 @@ class QBittorrent:
     def __init__(self, config: dict, transport: httpx.BaseTransport | None = None):
         if not config.get("url"):
             raise ClientError("qBittorrent isn't set up.")
-        self.config = config
+        super().__init__(config)
         self.base = config["url"].rstrip("/")
         self.http = http_client(transport, headers={"Referer": self.base})
         self._logged_in = False
@@ -145,8 +179,12 @@ class QBittorrent:
             raise ClientError(f"qBittorrent answered {response.status_code}.")
         return response
 
-    def test(self) -> str:
-        return f"Connected to qBittorrent {self._request('GET', 'app/version').text.strip()}."
+    def finished_folder(self) -> str | None:
+        return self._request("GET", "app/defaultSavePath").text.strip()
+
+    def check(self) -> dict:
+        version = self._request("GET", "app/version").text.strip()
+        return self._checked(version, sorted(self._request("GET", "torrents/categories").json()))
 
     def add(self, url: str, title: str, download_id: int, protocol: str = "usenet", kind: str = "comic") -> str:
         tag = f"shelves-{download_id}"
@@ -167,7 +205,7 @@ class QBittorrent:
             return JobState("failed", error=self._WHY.get(torrent.get("state"), "qBittorrent couldn't finish it."))
         if torrent.get("progress", 0) >= 1 or torrent.get("state") in self._DONE:
             path = torrent.get("content_path") or os.path.join(torrent.get("save_path", ""), torrent.get("name", ""))
-            return JobState("done", 1.0, map_path(path))
+            return JobState("done", 1.0, self.seen_here(path))
         return JobState("downloading", float(torrent.get("progress") or 0))
 
     def remove(self, ref: str) -> None:
