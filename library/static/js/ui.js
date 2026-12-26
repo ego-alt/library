@@ -124,8 +124,8 @@ function clearSearch(input) {
 }
 
 /** A shelf's search box: "/" jumps to it, Enter puts a phone's keyboard away
- * so the results show, Esc clears it. On a phone it takes the bar's place
- * from the bar's icon until Cancel, and the bar's title opens the tabs. */
+ * so the results show, Esc clears it. On a phone it's a circle in the corner
+ * that opens into the box, above the keyboard, until it's closed or left empty. */
 function bindSearchBox(input) {
     if (!input) return;
     const toolbar = input.closest('.library-toolbar');
@@ -136,12 +136,20 @@ function bindSearchBox(input) {
     const close = () => {
         toolbar.classList.remove('is-open', 'is-searching');
         if (input.value) clearSearch(input);
+        input.blur();
     };
-    document.getElementById('shelfSearch')?.addEventListener('click', open);
-    document.getElementById('shelfSearchCancel').addEventListener('click', close);
-    document.getElementById('shelfFilter')?.addEventListener('click', (e) => {
-        openMenu(e.currentTarget, [...toolbar.querySelectorAll('[data-view]')].map(tab => ({label: tab.textContent, checked: tab.getAttribute('aria-checked') === 'true', onClick: () => tab.click()})));
-    });
+    document.getElementById('shelfSearch').addEventListener('click', open);
+    const cross = document.getElementById('shelfSearchClose');
+    cross.addEventListener('mousedown', (e) => e.preventDefault());   // or leaving the box moves it before the click
+    cross.addEventListener('click', close);
+    input.addEventListener('focus', () => toolbar.classList.add('is-open'));
+    const closeIfDone = () => { if (!input.value && document.activeElement !== input) toolbar.classList.remove('is-open'); };
+    input.addEventListener('blur', closeIfDone);
+    input.addEventListener('input', closeIfDone);
+    const view = window.visualViewport;
+    const aboveKeyboard = () => toolbar.style.setProperty('--keyboard', `${view.scale > 1 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop)}px`);
+    view?.addEventListener('resize', aboveKeyboard);
+    view?.addEventListener('scroll', aboveKeyboard);
     document.addEventListener('keydown', (e) => {
         if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
@@ -157,6 +165,28 @@ function bindSearchBox(input) {
             close();
         }
     });
+    bindShelfFilter(document.getElementById('shelfFilter'));
+}
+
+/** On a phone the bar's title drops the tabs down under it, until one is
+ * picked or something else is tapped. */
+function bindShelfFilter(title) {
+    if (!title) return;
+    const views = document.getElementById('shelfViews');
+    const show = (on) => {
+        title.setAttribute('aria-expanded', String(on));
+        views.classList.toggle('is-open', on);
+    };
+    title.addEventListener('click', () => show(title.getAttribute('aria-expanded') !== 'true'));
+    views.addEventListener('click', () => show(false));
+    document.addEventListener('click', (e) => {
+        if (!views.classList.contains('is-open') || title.contains(e.target) || views.contains(e.target)) return;
+        e.preventDefault();   // it only closes the tabs, whatever is under it
+        e.stopPropagation();
+        show(false);
+    }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') show(false); });
+    window.addEventListener('scroll', () => show(false), {passive: true});
 }
 
 /** Marks a shelf's chosen tab, and names it in a phone's bar. */

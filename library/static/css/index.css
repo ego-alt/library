@@ -16,6 +16,12 @@
     --glow-2-at: 92% 108%;
     --room: #f5f0e7;
     --room-edge: #e6dccb;
+    /* Phones' floating search: clear glass, frostier once there's text in it. */
+    --glass: rgba(255, 253, 248, 0.14);
+    --glass-open: rgba(255, 253, 248, 0.6);
+    --glass-lit: rgba(255, 253, 248, 0.42);
+    --glass-rim: rgba(255, 255, 255, 0.95);
+    --glass-rim-low: rgba(255, 255, 255, 0.5);
     --pane: rgba(247, 242, 233, 0.9);         /* frosted cards over busy covers */
     --pane-edge: rgba(255, 255, 255, 0.55);
     /* Paper grain: warm specks, multiplied in. */
@@ -29,6 +35,11 @@
     --glow-2-at: 50% 120%;
     --room: #1f1a15;
     --room-edge: #0b0a09;
+    --glass: rgba(60, 50, 40, 0.18);
+    --glass-open: rgba(43, 38, 33, 0.66);
+    --glass-lit: rgba(255, 236, 205, 0.14);
+    --glass-rim: rgba(255, 240, 215, 0.6);
+    --glass-rim-low: rgba(255, 240, 215, 0.22);
     --pane: rgba(28, 24, 20, 0.9);
     --pane-edge: rgba(255, 220, 170, 0.08);
     /* At night the grain is the lit fibres of the shade: pale specks, screened in. */
@@ -925,8 +936,9 @@ h2 { font-weight: 600; line-height: 1.3; }
 /* A search covers every tab, so none is chosen while it's on. */
 .is-searching .status-filter button { color: var(--color-text-muted); border-bottom-color: transparent; }
 .meta-status { align-self: flex-start; }
-/* A phone's shelf has one row, the bar: its title is the filter, and search
-   takes its place while it's on (bindSearchBox in ui.js). */
+/* A phone's shelf has one row, the bar: its title drops the filter down, and
+   search is a circle in the corner that opens into the box (bindSearchBox and
+   bindShelfFilter in ui.js). */
 .shelf-title {
     display: inline-flex;
     align-items: center;
@@ -944,14 +956,91 @@ h2 { font-weight: 600; line-height: 1.3; }
 .shelf-title::after {
     background: var(--color-text-muted);
     transform: rotate(90deg);
+    transition: transform var(--dur-base) ease;
 }
+.shelf-title[aria-expanded="true"]::after { transform: rotate(-90deg); }
 @media not all and (max-width: 640px) { .phone-only { display: none; } }
 @media (max-width: 640px) {
-    .wide-only, .library-add, .library-toolbar .status-filter, .library-toolbar:not(.is-open, .is-searching) { display: none; }
-    .library-toolbar { height: var(--bar-height); margin: calc(-1 * var(--bar-height)) 0 0; }
-    body:has(.library-toolbar:is(.is-open, .is-searching)) .lib-bar { visibility: hidden; }
-    .library-search-row { max-width: none; }
-    #shelfSearchCancel { min-height: 44px; padding-right: 0; color: var(--color-text-primary); }
+    .wide-only, .library-add { display: none; }
+    .library-toolbar { position: relative; z-index: 20; gap: 0; margin: 0; }
+    .lib-bar { transition: background-color var(--dur-base) ease; }
+    body:has(#shelfViews.is-open) .lib-bar { background: var(--color-bg-raised); }
+    .library-search-row { flex: none; }
+
+    #shelfViews {
+        position: absolute;
+        top: 0;
+        left: -0.75rem;
+        right: -0.75rem;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
+        padding: 0 0.75rem var(--space-3);
+        background: var(--color-bg-raised);
+        border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+        box-shadow: 0 24px 32px -20px var(--color-shadow);
+        visibility: hidden;
+        opacity: 0;
+        transition: opacity var(--dur-base) ease, visibility 0s var(--dur-base);
+    }
+    #shelfViews.is-open { visibility: visible; opacity: 1; transition-delay: 0s; }
+    #shelfViews button { width: 100%; min-height: 44px; border: none; letter-spacing: 0.22em; text-transform: uppercase; font-size: var(--text-sm); }
+    #shelfViews button[aria-checked="true"] { text-decoration: underline 1px var(--color-accent); text-underline-offset: 7px; }
+
+    /* A search covers every tab here too. */
+    body:has(.is-searching) .shelf-title { color: var(--color-text-muted); }
+
+    .library-search {
+        --size: 52px;
+        --glass-blur: 5px;
+        position: fixed;
+        right: max(var(--space-4), env(safe-area-inset-right, 0px));
+        bottom: calc(var(--space-4) + max(env(safe-area-inset-bottom, 0px), var(--keyboard, 0px)));
+        width: var(--size);
+        height: var(--size);
+        overflow: hidden;
+        background: linear-gradient(160deg, var(--glass-lit), var(--glass) 45%, var(--glass-lit));
+        -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.8);
+        backdrop-filter: blur(var(--glass-blur)) saturate(1.8);
+        border-radius: var(--radius-pill);
+        box-shadow: 0 12px 28px -8px rgba(20, 12, 4, 0.38), 0 1px 4px rgba(20, 12, 4, 0.16);
+        transition: width 0.28s var(--ease-emphasized);
+    }
+    /* The glass's edge: light caught at the top left and bottom right, and the
+       thickness of the rim inside it. */
+    .library-search::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 1px 1px 1px var(--glass-rim), inset -1px -1px 1px var(--glass-rim-low), inset 0 0 0 0.5px var(--glass-rim-low), inset 0 0 10px var(--glass-lit);
+    }
+    .library-search > .icon { left: 16px; color: var(--color-text-primary); }
+    .library-search__open { position: absolute; inset: 0; border: none; background: none; cursor: pointer; }
+    .library-search__close {
+        position: absolute;
+        top: 0;
+        right: 0;
+        display: grid;
+        place-items: center;
+        width: var(--size);
+        height: 100%;
+        border: none;
+        background: none;
+        color: var(--color-text-muted);
+        cursor: pointer;
+    }
+    .library-search__input { height: 100%; padding: 0 var(--size) 0 46px; border: none; opacity: 0; transition: opacity var(--dur-base) ease; }
+    .library-search__input::-webkit-search-cancel-button { display: none; }
+    .library-toolbar:is(.is-open, .is-searching) .library-search { --glass-blur: 16px; --glass: var(--glass-open); width: calc(100vw - 2 * var(--space-4)); }
+    .library-toolbar:is(.is-open, .is-searching) .library-search__input { opacity: 1; }
+    .library-toolbar:is(.is-open, .is-searching) .library-search__open,
+    .library-toolbar:not(.is-open, .is-searching) .library-search__close { display: none; }
+
+    /* What's at the foot of the page clears the circle. */
+    .container:has(.library-search) { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+    body:has(.library-search) :is(.offline-banner, .notice-stack) { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
     .meta-status button { min-height: 44px; }
 }
 

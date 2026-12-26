@@ -40,10 +40,9 @@
         <div class="lib-bar__inner container">
             <h1 class="lib-bar__title">
                 <a{% if shelf_filter %} class="wide-only"{% endif %} href="{{ url_for('index_routes.index') }}">Shelves</a>
-                {% if shelf_filter %}<button type="button" class="shelf-title phone-only" id="shelfFilter" data-menu-anchor aria-haspopup="menu">{{ current_view|capitalize }}</button>{% endif %}
+                {% if shelf_filter %}<button type="button" class="shelf-title phone-only" id="shelfFilter" aria-expanded="false" aria-controls="shelfViews">{{ current_view|capitalize }}</button>{% endif %}
             </h1>
             <div class="lib-bar__actions">
-                {% if shelf_search %}<button type="button" class="btn btn-ghost bar-icon phone-only" id="shelfSearch" aria-label="Search" title="Search">{{ icon('search') }}</button>{% endif %}
                 {% if shelf_add %}<button type="button" class="btn btn-ghost bar-icon phone-only" onclick="document.getElementById('{{ shelf_add.input }}').click()" aria-label="{{ shelf_add.label }}" title="{{ shelf_add.label }}">{{ icon('plus') }}</button>{% endif %}
                 {% if current_user.is_authenticated %}
                 {# The other shelf, as one quiet icon (like night mode): on

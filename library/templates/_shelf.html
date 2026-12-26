@@ -3,12 +3,13 @@
 <div class="library-search">
     {{ icon('search') }}
     <input type="search" id="librarySearch" class="library-search__input" placeholder="{{ placeholder }}" aria-label="{{ label }}" autocomplete="off" enterkeyhint="search">
+    <button type="button" class="library-search__open phone-only" id="shelfSearch" aria-label="Search" title="Search"></button>
+    <button type="button" class="library-search__close phone-only" id="shelfSearchClose" aria-label="Close search" title="Close search">{{ icon('x') }}</button>
 </div>
-<button type="button" class="btn btn-ghost phone-only" id="shelfSearchCancel">Cancel</button>
 {% endmacro %}
 
 {% macro status_tabs(current_view) %}
-<div class="status-filter" role="radiogroup" aria-label="Reading status">
+<div class="status-filter" id="shelfViews" role="radiogroup" aria-label="Reading status">
     {% for view in ['all', 'unread', 'reading', 'finished'] %}
     <button type="button" role="radio" data-view="{{ view }}" aria-checked="{{ 'true' if view == current_view else 'false' }}">{{ view|capitalize }}</button>
     {% endfor %}
