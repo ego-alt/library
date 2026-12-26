@@ -3,7 +3,7 @@
  * row that opens is a drawer: the filter's sheet with square corners, since
  * it's part of the page and the filter floats over it. */
 
-.admin-tabs { margin: var(--page-top) 0 var(--space-5); }
+.admin-tabs { margin: 0 0 var(--space-3); }
 .admin-tabs a, .section__title {
     font-size: var(--text-sm);
     font-weight: 500;
