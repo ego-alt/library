@@ -2,18 +2,18 @@
  * name on the left, its value on the right, edited in place. */
 
 .settings .section { scroll-margin-top: var(--space-4); }
-.settings .entry { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; align-content: center; align-items: baseline; min-height: 42px; }
+.settings .entry { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; align-content: center; align-items: baseline; min-height: 38px; }
 @media not all and (max-width: 640px) { .settings .entry { grid-template-columns: 12em minmax(0, 1fr) auto; } }
 .settings .entry__title { font-weight: 400; }
 .entry__state { color: var(--color-text-primary); }
 /* What's edited in place, not opened, sits on a pane of the shelf's glass. */
-.tile { margin-top: var(--space-2); padding: var(--space-1) var(--space-4); border-radius: var(--radius-lg); background: var(--glass-lit); }
+.tile { margin-top: var(--space-2); padding: 6px var(--space-4); border-radius: var(--radius-lg); background: var(--glass-lit); }
 .dark-mode .tile { background: color-mix(in srgb, var(--glass-lit) 45%, transparent); }
 .tile > li:last-child { border-bottom-color: transparent; }
 
-.setting { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; margin: 0; cursor: pointer; }
+.setting { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; margin: 0; cursor: pointer; }
 .setting__name { flex: none; color: var(--color-text-primary); font-size: var(--text-sm); }
-.settings-group .setting { min-height: 38px; }
+.settings-group .setting { min-height: 34px; }
 .settings-group .setting__name { color: var(--color-text-muted); }
 .setting:focus-within .setting__name { color: var(--color-accent); }
 .setting__value {
@@ -46,7 +46,7 @@ select.setting__value { flex: none; margin-left: auto; padding-right: 0 !importa
 .setting .tag-input-container input { flex: none; width: 2em; min-width: 0; padding: 0; color: var(--color-text-primary); font-size: var(--text-sm); text-align: right; }
 .setting .tag-input-container input:focus { width: 6em; }
 .setting .tag-suggestions { left: auto; min-width: 10em; }
-.connection__answer, .connection__signup { margin: 0; padding: var(--space-2) 0; line-height: 1.5; overflow-wrap: anywhere; color: var(--color-text-muted); font-size: var(--text-sm); }
+.connection__answer, .connection__signup { margin: 0; padding: 6px 0; line-height: 1.5; overflow-wrap: anywhere; color: var(--color-text-muted); font-size: var(--text-sm); }
 .connection__foot:not(:has(.connection__signup, .connection__answer:not(:empty))) { display: none; }
 .connection:not(.is-new) [data-new-only] { display: none; }
 .connection__answer:empty, .connection__answer:not(:empty) + .connection__signup { display: none; }
