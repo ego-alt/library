@@ -60,7 +60,7 @@ function tagValues(input, container) {
 function addTag(text, container) {
     const name = text.trim();
     if (!name || tagNames(container).some(t => t.toLowerCase() === name.toLowerCase())) return;
-    const tag = h('span', {class: 'tag'}, `${name} `,
+    const tag = h('span', {class: 'tag'}, name,
         h('button', {type: 'button', class: 'remove-tag', 'aria-label': `Remove tag ${name}`, onclick: () => tag.remove()}, iconEl('x')));
     container.append(tag);
 }

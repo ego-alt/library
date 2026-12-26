@@ -37,7 +37,7 @@
 .settings-group .setting:focus-within .setting__name { color: var(--color-accent); }
 /* Release words: a book's tags, without the box and quieter. */
 .setting .tag-input-container { flex: 1; justify-content: flex-end; min-height: 0; padding: var(--space-1) 0; border: 0; background: none; }
-.setting .tags-container { justify-content: flex-end; }
+.setting .tags-container { display: contents; }   /* so "add" follows the last word */
 .setting .tag { background: none; box-shadow: inset 0 0 0 1px var(--color-border); color: var(--color-text-secondary); }
 .setting .tag-input-container input { flex: none; width: 2.5em; min-width: 0; padding-right: 0; color: var(--color-text-primary); font-size: var(--text-sm); text-align: right; }
 .setting .tag-input-container input:focus { width: 7em; }
