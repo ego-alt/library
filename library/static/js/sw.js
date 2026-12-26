@@ -63,7 +63,7 @@ self.addEventListener('activate', (event) => {
     event.waitUntil(self.registration.navigationPreload?.enable());
     event.waitUntil(
         caches.keys().then((keys) => Promise.all(
-            keys.filter((k) => ![SHELL_CACHE, PAGES_CACHE, BOOKS_CACHE, COVERS_CACHE, COMICS_CACHE].includes(k))
+            keys.filter((k) => k.startsWith('shell-') && k !== SHELL_CACHE)
                 .map((k) => caches.delete(k))
         )).then(() => self.clients.claim())
     );
