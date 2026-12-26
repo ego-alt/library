@@ -9,6 +9,7 @@ from markupsafe import Markup, escape
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from .assets import static_version
 from .comics import init_comics
 from .commands import init_commands
 from .config import DATA_DIR, Config
@@ -90,11 +91,19 @@ def create_app(config_overrides: dict | None = None):
 
     @app.after_request
     def add_cache_headers(response):
-        if "/static/" in request.path:
-            # Short cache so JS/CSS edits show up after a normal refresh
-            # rather than a hard refresh.
-            response.cache_control.max_age = 60
+        if request.endpoint == "static":
+            if "v" in request.args or request.path.endswith(".woff2"):
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                response.cache_control.max_age = 60
         return response
+
+    @app.url_defaults
+    def version_static(endpoint, values):
+        """Puts the version in a static file's address, so browsers keep it until
+        it changes. Fonts never do, and the stylesheets name them without one."""
+        if endpoint == "static" and not values.get("filename", "").endswith(".woff2"):
+            values["v"] = static_version(app.static_folder)
 
     @app.errorhandler(HTTPException)
     def handle_http_exception(e):

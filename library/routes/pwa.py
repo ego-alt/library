@@ -5,9 +5,11 @@ proxy they live at /library/manifest.webmanifest and /library/sw.js, and the
 service worker's scope covers the whole /library/ mount.
 """
 
-import os
+from pathlib import Path
 
-from flask import Blueprint, current_app, jsonify, request, send_from_directory, url_for
+from flask import Blueprint, current_app, jsonify, make_response, request, url_for
+
+from ..assets import static_version
 
 pwa_blueprint = Blueprint("pwa", __name__)
 
@@ -42,10 +44,9 @@ def manifest():
 
 @pwa_blueprint.route("/sw.js")
 def service_worker():
-    response = send_from_directory(
-        os.path.join(current_app.static_folder, "js"), "sw.js",
-        mimetype="application/javascript",
-    )
+    script = Path(current_app.static_folder, "js", "sw.js").read_text()
+    response = make_response(script.replace("__VERSION__", static_version(current_app.static_folder)))
+    response.mimetype = "application/javascript"
     # Browsers must always re-check the worker so updates roll out promptly.
     response.headers["Cache-Control"] = "no-cache"
     return response
