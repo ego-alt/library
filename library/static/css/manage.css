@@ -1,6 +1,6 @@
 /* Downloads and Settings: a ruled register. Section names in the shelf
  * filter's spaced capitals over a strong line, a fine line under every row. A
- * row opens onto a tile: the shelf filter's sheet, fading in the same way. */
+ * row opens onto a sheet: the shelf filter's sheet, fading in the same way. */
 
 .admin-tabs { margin: 0 0 var(--space-3); }
 .admin-tabs a { border: none; font-weight: 600; letter-spacing: clamp(0.08em, (100vw - 340px) / 14, 0.22em); text-transform: uppercase; }
@@ -61,7 +61,7 @@ summary.entry::-webkit-details-marker { display: none; }
 .entry-group > details > :not(summary) {
     margin: 0 calc(-1 * var(--drawer)) -1px;
     padding: 0 var(--drawer) 2px;
-    border-radius: var(--radius-lg);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
     background: var(--color-bg-raised);
     box-shadow: 0 24px 32px -20px var(--color-shadow);
     transition: opacity var(--dur-base) ease;
