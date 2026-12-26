@@ -60,13 +60,11 @@ body.is-stale .section { opacity: 0.55; transition: opacity var(--dur-base) ease
 summary.entry { cursor: pointer; }
 summary.entry::-webkit-details-marker { display: none; }
 .entry-group > details[open] {
-    margin: -1px calc(-1 * var(--drawer));
+    margin: 0 calc(-1 * var(--drawer)) -1px;
     padding: 0 var(--drawer);
-    border-top: var(--rule);
     background: var(--color-bg-raised);
     box-shadow: 0 24px 32px -20px var(--color-shadow);
 }
-.entry-group:first-child > details[open] { border-top-color: var(--color-text-secondary); }
 .entry-group:has(> details[open]), details[open] .entries > li:last-child { border-bottom-color: transparent; }
 details[open] > .entries, .settings-group > :is(.setting, .connection__foot) { border-top: var(--rule); }
 .section { --drawer: var(--space-4); }
