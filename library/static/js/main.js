@@ -1,3 +1,11 @@
+const shelf = document.getElementById('library');
+const emptyState = document.getElementById('emptyState');
+const toolbar = document.querySelector('.library-toolbar');
+const searchInput = document.getElementById('librarySearch');
+const metadataOverlay = document.getElementById('metadataOverlay');
+const loginOverlay = document.getElementById('loginOverlay');
+const loginError = document.getElementById('loginError');
+
 // How many books are already on the page (the server renders the first batch).
 let offset = window.initialBookCount || 0;
 let isLoading = false;
@@ -28,7 +36,7 @@ function bookLabel(book) {
 }
 
 function appendBookToLibrary(book) {
-    $('#library').append(getBookTemplate(book));
+    shelf.append(getBookTemplate(book));
 }
 
 function getBookTemplate(book) {
@@ -49,7 +57,7 @@ function getBookTemplate(book) {
 }
 
 function nearPageBottom(thresholdPx = 100) {
-    return $(window).scrollTop() + $(window).height() >= $(document).height() - thresholdPx;
+    return window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - thresholdPx;
 }
 
 /** On a tall screen the first batch can fit without scrolling — no scroll
@@ -57,16 +65,14 @@ function nearPageBottom(thresholdPx = 100) {
  *  tall enough to scroll (or everything is loaded). */
 function tryLoadMoreIfPageStillShort() {
     if (isLoading || allImagesLoaded) return;
-    if ($(document).height() <= $(window).height() + 100) {
+    if (document.documentElement.scrollHeight <= window.innerHeight + 100) {
         loadMoreImages();
     }
 }
 
-$(window).scroll(function() {
-    if (!isLoading && !allImagesLoaded && nearPageBottom()) {
-        loadMoreImages();
-    }
-});
+window.addEventListener('scroll', () => {
+    if (!isLoading && !allImagesLoaded && nearPageBottom()) loadMoreImages();
+}, {passive: true});
 
 function debounce(func, wait) {
     let timeout;
@@ -82,36 +88,39 @@ let replaceOnLoad = false;
 // Bumped on every reload; responses from an older search/view are ignored.
 let loadGeneration = 0;
 
-function loadMoreImages() {
+async function loadMoreImages() {
     isLoading = true;
     const generation = loadGeneration;
     const replacing = replaceOnLoad;
     const skeletons = replacing ? [] : appendSkeletons(computeSkeletonCount());
-    if (replacing) $('#library').addClass('is-refreshing');
+    if (replacing) shelf.classList.add('is-refreshing');
 
     const queryParams = new URLSearchParams(currentFilters);
     queryParams.set('view', shownView());
 
-    $.get(appUrl(`/load_more/${offset}?${queryParams.toString()}`), function(data, _status, jqXHR) {
-        skeletons.forEach(el => el.remove());
+    try {
+        const response = await fetch(appUrl(`/load_more/${offset}?${queryParams}`));
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
         if (generation !== loadGeneration) return;  // superseded by a newer search
         if (replacing) {
             replaceOnLoad = false;
             loadedBooks.length = 0;
-            $('#library').empty().removeClass('is-refreshing');
+            shelf.replaceChildren();
+            shelf.classList.remove('is-refreshing');
         }
-        const reported = parseInt(jqXHR.getResponseHeader('X-Total-Count'), 10);
+        const reported = parseInt(response.headers.get('X-Total-Count'), 10);
         if (!Number.isNaN(reported)) totalBooks = reported;
 
         if (data.length === 0) {
             allImagesLoaded = true;
             if (loadedBooks.length === 0) {
                 renderEmptyState();
-                $('#library').hide();
+                shelf.hidden = true;
             }
         } else {
-            $('#emptyState').hide();
-            $('#library').show();
+            emptyState.hidden = true;
+            shelf.hidden = false;
             data.forEach(function(book) {
                 loadedBooks.push(book);
                 appendBookToLibrary(book);
@@ -120,14 +129,15 @@ function loadMoreImages() {
         offset += data.length;
         isLoading = false;
         requestAnimationFrame(tryLoadMoreIfPageStillShort);
-    }).fail(function() {
-        skeletons.forEach(el => el.remove());
+    } catch {
         if (generation !== loadGeneration) return;
-        $('#library').removeClass('is-refreshing');
+        shelf.classList.remove('is-refreshing');
         replaceOnLoad = false;
         isLoading = false;
         showToast("Couldn't load more books.", 'error', {label: 'Retry', onClick: loadMoreImages});
-    });
+    } finally {
+        skeletons.forEach(el => el.remove());
+    }
 }
 
 const SKELETON_COUNT = 8;
@@ -179,7 +189,6 @@ const EMPTY_STATES = {
 };
 
 function renderEmptyState() {
-    const $empty = $('#emptyState');
     const searching = Boolean(currentFilters.q);
     let [title, body] = ["Your shelves are empty", window.isAuthenticated
         ? "Add an EPUB to begin." : "Sign in to add books."];
@@ -188,10 +197,10 @@ function renderEmptyState() {
     } else if (EMPTY_STATES[currentView]) {
         [title, body] = EMPTY_STATES[currentView];
     }
-    $empty.find('h3').text(title);
-    $empty.find('p').text(body);
-    $empty.find('.empty-action').prop('hidden', searching || currentView !== 'all' || !window.isAuthenticated);
-    $empty.show();
+    emptyState.querySelector('h3').textContent = title;
+    emptyState.querySelector('p').textContent = body;
+    emptyState.querySelector('.empty-action').hidden = searching || currentView !== 'all' || !window.isAuthenticated;
+    emptyState.hidden = false;
 }
 
 
@@ -211,7 +220,7 @@ document.querySelectorAll('.status-filter [data-view]').forEach(btn => {
     btn.addEventListener('click', () => {
         if (currentFilters.q) {
             currentFilters = {};
-            clearSearch(document.getElementById('librarySearch'));
+            clearSearch(searchInput);
         } else if (btn.dataset.view === currentView) return;
         setView(btn.dataset.view);
     });
@@ -223,9 +232,9 @@ function reloadLibrary() {
     offset = 0;
     allImagesLoaded = false;
     replaceOnLoad = loadedBooks.length > 0;
-    if (!replaceOnLoad) $('#library').empty();
-    $('#emptyState').hide();
-    $('#library').show();
+    if (!replaceOnLoad) shelf.replaceChildren();
+    emptyState.hidden = true;
+    shelf.hidden = false;
     loadMoreImages();
 }
 
@@ -257,7 +266,7 @@ function restoreReturnState() {
 
     currentView = state.view;
     currentFilters = state.q ? {q: state.q} : {};
-    $('#librarySearch').val(state.q);
+    searchInput.value = state.q;
     loadedBooks.length = 0;
     loadedBooks.push(...state.books);
     offset = state.offset;
@@ -269,7 +278,7 @@ function restoreReturnState() {
     return true;
 }
 
-$(function() {
+document.addEventListener('DOMContentLoaded', () => {
     if (restoreReturnState()) return;
     updateViewUI();
 
@@ -278,7 +287,7 @@ $(function() {
     if (totalBooks === 0) {
         renderEmptyState();
         // Nothing to search or sort yet.
-        if (currentView === 'all') $('.library-toolbar').prop('hidden', true);
+        if (currentView === 'all') toolbar.hidden = true;
     }
     requestAnimationFrame(tryLoadMoreIfPageStillShort);
 });
@@ -304,15 +313,16 @@ function seedLoadedBooksFromDOM() {
 }
 
 function rerenderLibrary() {
-    $('#library').empty().show();
-    $('#emptyState').hide();
+    shelf.replaceChildren();
+    shelf.hidden = false;
+    emptyState.hidden = true;
     loadedBooks.forEach(appendBookToLibrary);
 }
 
 // <== SEARCH ==>
 // One box: every word must match the title, author or one of your tags.
 function applyFilters() {
-    const q = ($('#librarySearch').val() || '').trim();
+    const q = searchInput.value.trim();
     if (q === (currentFilters.q || '')) return;   // already showing it
     currentFilters = q ? {q} : {};
     updateViewUI();
@@ -320,10 +330,10 @@ function applyFilters() {
 }
 
 const debouncedApplyFilters = debounce(applyFilters, 250);
-$('#librarySearch').on('input', debouncedApplyFilters);
+searchInput.addEventListener('input', debouncedApplyFilters);
 // Enter searches at once rather than after the pause.
-$('#librarySearch').on('keydown', (e) => { if (e.key === 'Enter') applyFilters(); });
-bindSearchBox(document.getElementById('librarySearch'));
+searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') applyFilters(); });
+bindSearchBox(searchInput);
 
 
 // <== FUNCTIONS FOR VIEWING AND EDITING METADATA ==>
@@ -449,21 +459,21 @@ function formatAddedDate(iso) {
     return d.toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
 }
 
-function showMetadata(filename) {
+async function showMetadata(filename) {
     pendingCover = null;
-    const urlSafe = encodeURIComponent(filename);
-    $.get(appUrl(`/book_metadata/${urlSafe}`), function(data) {
-        $('#metadataContent').html(generateMetadataHtml(data));
-        $('#metadataOverlay').css('display', 'flex').fadeIn();
+    try {
+        const data = await apiFetch(`/book_metadata/${encodeURIComponent(filename)}`);
+        document.getElementById('metadataContent').innerHTML = generateMetadataHtml(data);
+        metadataOverlay.hidden = false;
         holdPage(true);
         document.querySelector('#metadataContent .meta-cover--editable')?.append(
             ...coverPicker(document.getElementById('cover-preview-image'), file => { pendingCover = file; }));
         initializeTagInput(document.getElementById('tags-input'), document.getElementById('tags-container'), data.tags);
         snapshotPanel();
         focusFirstMetadataField();
-    }).fail(function() {
+    } catch {
         showToast("Couldn't open this book's details. Try again.", 'error');
-    });
+    }
 }
 
 // Touch devices: focusing an input pops up the keyboard over half the sheet,
@@ -488,7 +498,7 @@ function panelState() {
         fields: Array.from(document.querySelectorAll('#metadataContent input, #metadataContent textarea'))
             .map(el => el.type === 'checkbox' ? el.checked : el.value),
         tags: Array.from(document.querySelectorAll('#tags-container .tag')).map(t => t.textContent),
-        status: $('.meta-status [aria-checked="true"]').data('status') || null,
+        status: document.querySelector('.meta-status [aria-checked="true"]')?.dataset.status || null,
     });
 }
 function snapshotPanel() { _panelSnapshot = panelState(); refreshDirty(); }
@@ -517,7 +527,7 @@ function requestCloseMetadata() {
 function closeMetadataOverlay() {
     _panelSnapshot = null;
     pendingCover = null;
-    $('#metadataOverlay').fadeOut(150);
+    metadataOverlay.hidden = true;
     holdPage(false);
 }
 
@@ -526,8 +536,8 @@ document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     const asking = document.querySelector('#metadataContent .discard-bar');
     if (asking) asking.remove();
-    else if ($('#metadataOverlay').is(':visible')) requestCloseMetadata();
-    else if ($('#loginOverlay').is(':visible')) closeLoginDialog();
+    else if (!metadataOverlay.hidden) requestCloseMetadata();
+    else if (!loginOverlay.hidden) closeLoginDialog();
 });
 
 async function saveMetadata(filename, button) {
@@ -567,9 +577,8 @@ async function saveMetadata(filename, button) {
 
 // × closes (a click on its icon counts); so does a click on the backdrop
 // itself, not on the card.
-$('#metadataOverlay .close-metadata').on('click', () => requestCloseMetadata());
-$('#metadataOverlay').on('click', function(e) {
-    if (e.target === this) requestCloseMetadata();
+metadataOverlay.addEventListener('click', (e) => {
+    if (e.target === metadataOverlay || e.target.closest('.close-metadata')) requestCloseMetadata();
 });
 
 // A book that joins or leaves the shelf on screen moves the server's list
@@ -587,7 +596,7 @@ function updateBookOnWall(filename, metadata) {
     const book = loadedBooks.find(b => b.filename === filename);
     if (!book) return;
     if (metadata.title) book.title = metadata.title;
-    if (metadata.author) book.author = $('#metadata-author').val() || book.author;
+    if (metadata.author) book.author = document.getElementById('metadata-author')?.value || book.author;
     if (metadata.access_level) book.access_level = metadata.access_level;
     if (metadata.status) {
         book.finished = metadata.status === 'Finished';
@@ -605,9 +614,10 @@ function updateBookOnWall(filename, metadata) {
 // Delete moves the book to the trash on the server; the toast's Undo restores
 // it. No confirm dialog: the action is reversible (for TRASH_RETENTION_DAYS).
 async function deleteBook(filename) {
-    const button = $('.delete-book-button');
-    const originalText = button.text();
-    button.text('Deleting…').prop('disabled', true);
+    const button = document.querySelector('.delete-book-button');
+    const originalText = button.textContent;
+    button.textContent = 'Deleting…';
+    button.disabled = true;
 
     let title = filename;
     try {
@@ -619,7 +629,8 @@ async function deleteBook(filename) {
         title = data.title || title;
     } catch (err) {
         showToast(`Couldn't delete this book: ${err.message}`, 'error');
-        button.text(originalText).prop('disabled', false);
+        button.textContent = originalText;
+        button.disabled = false;
         return;
     }
 
@@ -675,9 +686,9 @@ function readFilenameFromHref(href) {
 
 // Put a newly added book at the front of the library and flash it.
 function insertNewBook(book) {
-    $('#emptyState').hide();
-    $('.library-toolbar').prop('hidden', false);
-    $('#library').show();
+    emptyState.hidden = true;
+    toolbar.hidden = false;
+    shelf.hidden = false;
     loadedBooks.unshift(book);
     shiftLoaded(1);  // keep infinite scroll from re-fetching it
     rerenderLibrary();
@@ -692,15 +703,20 @@ function insertNewBook(book) {
 // <== FUNCTIONS FOR AUTHENTICATING ==>
 function showLoginDialog() {
     holdPage(true);
-    $('#loginOverlay').css('display', 'flex').fadeIn();
-    $('#username').focus();
+    loginOverlay.hidden = false;
+    document.getElementById('username').focus();
 }
 
 function closeLoginDialog() {
-    $('#loginOverlay').fadeOut();
+    loginOverlay.hidden = true;
     holdPage(false);
-    $('#loginForm')[0].reset();
-    $('#loginError').hide();
+    document.getElementById('loginForm').reset();
+    loginError.hidden = true;
+}
+
+function showLoginError(message) {
+    loginError.textContent = message;
+    loginError.hidden = false;
 }
 
 async function handleLogin(event) {
@@ -721,11 +737,11 @@ async function handleLogin(event) {
             if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) location.assign(next);
             else location.reload();
         } else {
-            $('#loginError').text(data.error).show();
+            showLoginError(data.error);
         }
     } catch (error) {
         console.error('Login error:', error);
-        $('#loginError').text("Couldn't reach the library. Try again.").show();
+        showLoginError("Couldn't reach the library. Try again.");
     }
 }
 
@@ -735,7 +751,6 @@ if (!window.isAuthenticated && new URLSearchParams(location.search).has('next') 
 }
 
 // Close dialog when clicking outside or on close button
-$('.close-login').on('click', () => closeLoginDialog());
-$('.login-overlay').on('click', function(e) {
-    if (e.target === this) closeLoginDialog();
+loginOverlay.addEventListener('click', (e) => {
+    if (e.target === loginOverlay || e.target.closest('.close-login')) closeLoginDialog();
 });

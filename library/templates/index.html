@@ -47,7 +47,7 @@
                 {% endcall %}
             {% endfor %}
         </div>
-        <div id="emptyState" class="empty-state" style="display: none;">
+        <div id="emptyState" class="empty-state" hidden>
             <h3>Your shelves are empty</h3>
             <p>Add an EPUB to begin.</p>
             <button type="button" class="btn btn-primary empty-action" hidden onclick="document.getElementById('addFile').click()">Add a book</button>
@@ -58,7 +58,7 @@
         You're offline. Saved books still open.
     </div>
 
-    <div class="metadata-overlay" id="metadataOverlay" role="dialog" aria-modal="true" aria-labelledby="metadata-title">
+    <div class="metadata-overlay" id="metadataOverlay" role="dialog" aria-modal="true" aria-labelledby="metadata-title" hidden>
         <div class="metadata-content">
             <button class="close-metadata btn btn-ghost" aria-label="Close">{{ icon('x') }}</button>
             <div id="metadataContent">
@@ -68,11 +68,11 @@
     </div>
 
     <!-- Add login overlay -->
-    <div class="login-overlay" id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="login-overlay" id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle" hidden>
         <div class="login-content">
             <button class="close-login btn btn-ghost" aria-label="Close">{{ icon('x') }}</button>
             <h3 id="loginTitle">Sign in</h3>
-            <div id="loginError" class="login-error" style="display: none;"></div>
+            <div id="loginError" class="login-error" role="alert" hidden></div>
             <form id="loginForm" onsubmit="handleLogin(event)">
                 <div class="login-field">
                     <label class="meta-label" for="username">Username</label>
@@ -94,7 +94,6 @@
 
 {% endblock %}
 {% block scripts %}
-    <script src="{{ url_for('static', filename='vendor/jquery-3.6.0.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script src="{{ url_for('static', filename='js/pwa.js') }}"></script>
     {% if is_admin %}

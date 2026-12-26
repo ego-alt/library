@@ -1,7 +1,7 @@
 // Offline support for the library.
 //
 // Its caches:
-//   shell — our static files (fonts and vendor scripts included), one cache
+//   shell — our static files (fonts included), one cache
 //           per version of them. Their addresses carry the version, so they
 //           come straight from it.
 //   pages — pages and small JSON responses: always asked for afresh, and
@@ -37,7 +37,7 @@ const SHELL_ASSETS = [
     'static/css/comics.css', 'static/css/manage.css', 'static/css/settings.css', 'static/css/reader.css', 'static/css/comic_reader.css',
     'static/js/app_root.js', 'static/js/signed_out.js', 'static/js/darkmode.js', 'static/js/ui.js', 'static/js/main.js',
     'static/js/pwa.js', 'static/js/comics.js', 'static/js/get.js', 'static/js/book_fields.js', 'static/js/add.js', 'static/js/settings.js', 'static/js/reader.js', 'static/js/read_aloud.js', 'static/js/comic_reader.js',
-    'static/vendor/jquery-3.6.0.min.js', 'static/fonts/inter/inter.css', 'static/fonts/inter/inter-latin.woff2', 'static/fonts/literata/literata.css', 'static/fonts/literata/literata-latin-wght-normal.woff2', 'static/fonts/literata/literata-latin-wght-italic.woff2',
+    'static/fonts/inter/inter.css', 'static/fonts/inter/inter-latin.woff2', 'static/fonts/literata/literata.css', 'static/fonts/literata/literata-latin-wght-normal.woff2', 'static/fonts/literata/literata-latin-wght-italic.woff2',
     'static/icons.svg',
 ];
 // JSON the library and reader read; cached so the last view works offline.
