@@ -54,17 +54,17 @@ function initSettings() {
         if (about.folder) el.querySelector('[name$=".folder"]').placeholder = about.folder;
     }
 
-    /** What a service has brought so far, once it's set up. */
+    /** What a service has brought so far. */
     function tally(el) {
         const {indexers, services} = saved.tallies;
         const what = el.dataset.check;
         const [count, word] = what === 'indexer' ? [indexers[indexerValues(el).name], 'found']
             : [services[what], ['sabnzbd', 'qbittorrent'].includes(what) ? 'fetched' : 'series'];
-        return count ? `${count} ${word}` : 'nothing yet';
+        return `${count || '—'} ${word}`;
     }
 
     function showState(el, state, message = '', bad = false) {
-        el.querySelector('[data-tally]').textContent = state === 'Not set up' ? '' : tally(el);
+        el.querySelector('[data-tally]').textContent = tally(el);
         const side = el.querySelector('.entry__state');
         side.textContent = state;
         side.classList.toggle('is-bad', bad);
