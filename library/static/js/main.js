@@ -68,7 +68,6 @@ $(window).scroll(function() {
     }
 });
 
-// Add debounce function
 function debounce(func, wait) {
     let timeout;
     return function(...args) {
@@ -77,7 +76,6 @@ function debounce(func, wait) {
     };
 }
 
-// Update loadMoreImages function to use filters
 // When a search or view change reloads the grid, the old results stay up
 // (dimmed) until the new ones arrive, instead of flashing an empty page.
 let replaceOnLoad = false;
@@ -168,9 +166,8 @@ document.addEventListener('click', (e) => {
     const filename = trigger.dataset.filename;
     switch (trigger.dataset.action) {
         case 'show-metadata':  showMetadata(filename); break;
-        case 'change-cover':   triggerCoverUpload(filename); break;
         case 'delete-book':    deleteBook(filename); break;
-        case 'save-metadata':  saveMetadata(filename); break;
+        case 'save-metadata':  saveMetadata(filename, trigger); break;
     }
 });
 
@@ -207,7 +204,6 @@ function setView(view) {
 }
 
 function updateViewUI() {
-    document.querySelector('.library-toolbar')?.classList.toggle('is-searching', Boolean(currentFilters.q));
     showShelfView(currentView);
 }
 
@@ -354,19 +350,11 @@ function generateMetadataHtml(data) {
                   data-raw="${escapeHtml(data.author || '')}" data-shown="${escapeHtml(data.author_display || data.author || '')}">`
         : `<p id="metadata-author" class="meta-author">${escapeHtml(data.author_display || data.author || 'Unknown author')}</p>`;
 
-    // --- Cover: whoever can edit the book clicks it to choose a new one ---
-    const coverChange = isAdmin
-        ? `<button type="button" class="meta-cover__change" aria-label="Change cover"
-                   data-action="change-cover" data-filename="${escapeHtml(data.filename)}">
-              <span class="meta-cover__label">${icon('camera')}<span>Change cover</span></span>
-           </button>`
-        : '';
     const cover = `
         <figure class="meta-cover${isAdmin ? ' meta-cover--editable' : ''}">
             <span class="cover-blank" aria-hidden="true">${escapeHtml(data.title || '')}</span>
             <img id="cover-preview-image" src="${escapeHtml(data.cover || '')}" onerror="this.hidden = true" onload="this.hidden = false"
                  alt="Cover of ${escapeHtml(data.title || 'this book')}">
-            ${coverChange}
         </figure>
     `;
 
@@ -450,12 +438,10 @@ function generateMetadataHtml(data) {
     `;
 }
 
-// A cover picked in the details panel, applied on Save. Tied to the book it
-// was picked for and cleared whenever the panel opens or closes, so it can
-// never be saved onto a different book.
-let pendingCover = null;  // {filename, file}
+// A cover picked in the details panel, applied on Save. Cleared whenever the
+// panel opens or closes, so it can never be saved onto a different book.
+let pendingCover = null;
 
-// "2026-05-10 13:45:53" (UTC) -> "10 May 2026" in the reader's own locale.
 /** "8 Nov 2026" in the viewer's zone, from a time sent with its zone. */
 function formatAddedDate(iso) {
     const d = new Date(iso);
@@ -465,11 +451,13 @@ function formatAddedDate(iso) {
 
 function showMetadata(filename) {
     pendingCover = null;
-    rememberFocus();
     const urlSafe = encodeURIComponent(filename);
     $.get(appUrl(`/book_metadata/${urlSafe}`), function(data) {
         $('#metadataContent').html(generateMetadataHtml(data));
         $('#metadataOverlay').css('display', 'flex').fadeIn();
+        holdPage(true);
+        document.querySelector('#metadataContent .meta-cover--editable')?.append(
+            ...coverPicker(document.getElementById('cover-preview-image'), file => { pendingCover = file; }));
         initializeTagInput(document.getElementById('tags-input'), document.getElementById('tags-container'), data.tags);
         snapshotPanel();
         focusFirstMetadataField();
@@ -528,119 +516,52 @@ function requestCloseMetadata() {
 
 function closeMetadataOverlay() {
     _panelSnapshot = null;
-    document.querySelector('.discard-bar')?.remove();
     pendingCover = null;
     $('#metadataOverlay').fadeOut(150);
-    restoreFocus();
+    holdPage(false);
 }
 
-// <== KEYBOARD + FOCUS ==>
-// Esc closes whatever panel is open ("/" is bindSearchBox's, "U" add.js's).
+// Esc closes whatever panel is open.
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-        if (document.querySelector('.discard-bar')) document.querySelector('.discard-bar').remove();
-        else if ($('#metadataOverlay').is(':visible')) requestCloseMetadata();
-        else if ($('#loginOverlay').is(':visible')) closeLoginDialog();
-        return;
-    }
+    if (e.key !== 'Escape') return;
+    const asking = document.querySelector('#metadataContent .discard-bar');
+    if (asking) asking.remove();
+    else if ($('#metadataOverlay').is(':visible')) requestCloseMetadata();
+    else if ($('#loginOverlay').is(':visible')) closeLoginDialog();
 });
 
-// While a panel is open, Tab cycles inside it; on close, focus returns to
-// whatever opened it (e.g. the cover's Details button).
-let _focusBeforePanel = null;
-function rememberFocus() { _focusBeforePanel = document.activeElement; }
-function restoreFocus() {
-    if (_focusBeforePanel && document.contains(_focusBeforePanel)) _focusBeforePanel.focus();
-    _focusBeforePanel = null;
-}
-document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab') return;
-    const panel = $('#metadataOverlay').is(':visible') ? document.querySelector('.metadata-content')
-        : $('#loginOverlay').is(':visible') ? document.querySelector('.login-content') : null;
-    if (!panel) return;
-    const focusable = [...panel.querySelectorAll('a[href], button:not([disabled]), input, textarea, select, [tabindex]:not([tabindex="-1"])')]
-        .filter(el => el.offsetParent !== null);
-    if (!focusable.length) return;
-    const first = focusable[0], last = focusable[focusable.length - 1];
-    if (!panel.contains(document.activeElement)) {
-        e.preventDefault();
-        first.focus();
-    } else if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-    }
-});
-
-function saveMetadata(filename) {
-    // Determine if the current user is an admin.
-    let isAdmin = window.currentUserRole && window.currentUserRole.toLowerCase() === 'admin';
-
-    // For each metadata field, check if it is rendered as an input (editable) or as a span.
-    const title = $('#metadata-title').is('input, textarea') ? $('#metadata-title').val() : $('#metadata-title').text().trim();
-    // The author is shown as people write it ("Tony Judt"); left as shown,
-    // it's saved as it was stored ("Judt, Tony").
+async function saveMetadata(filename, button) {
+    // Fields where they can be edited, plain text where they can't.
+    const value = el => ('value' in el ? el.value : el.textContent.trim());
     const authorEl = document.getElementById('metadata-author');
-    let author = $('#metadata-author').is('input') ? $('#metadata-author').val() : $('#metadata-author').text().trim();
-    if (authorEl && authorEl.dataset.shown !== undefined && author === authorEl.dataset.shown) author = authorEl.dataset.raw;
-
+    const author = value(authorEl);
+    const tagInput = document.getElementById('tags-input');
     const metadata = {
-        title,
-        author,
-        tags: $('#tags-input').length ? tagValues(document.getElementById('tags-input'), document.getElementById('tags-container')) : [],
+        title: value(document.getElementById('metadata-title')),
+        // The author is shown as people write it ("Tony Judt"); left as shown,
+        // it's saved as it was stored ("Judt, Tony").
+        author: author === authorEl.dataset.shown ? authorEl.dataset.raw : author,
+        tags: tagValues(tagInput, document.getElementById('tags-container')),
+        status: document.querySelector('.meta-status [aria-checked="true"]').dataset.status,
     };
-    const status = $('.meta-status [aria-checked="true"]').data('status');
-    if (status) metadata.status = status;
+    const adminOnly = document.getElementById('metadata-admin-only');
+    if (adminOnly) metadata.access_level = adminOnly.checked ? 'restricted' : 'standard';
 
-    // Access level is admin-only; the toggle only renders for admins. The
-    // server ignores the field for non-admins regardless.
-    if (isAdmin && $('#metadata-admin-only').length) {
-        metadata.access_level = $('#metadata-admin-only').is(':checked') ? 'restricted' : 'standard';
-    }
-
-    const saveButton = $('.save-button');
-    const originalText = saveButton.text();
-    saveButton.text('Saving…');
-
-    // If a new cover is selected, update it on the server first
-    function updateCover() {
-        if (pendingCover && pendingCover.filename === filename) {
-            return sendCover(filename, pendingCover.file)
-            .then(data => {
-                document.getElementById('cover-preview-image').src = data.cover;
+    await busy(button, async () => {
+        button.textContent = 'Saving…';
+        try {
+            if (pendingCover) {
+                const {thumb} = await sendCover(filename, pendingCover);
                 pendingCover = null;
-                updateCoverEverywhere(filename, data);
-            });
-        } else {
-            return Promise.resolve();
-        }
-    }
-
-    updateCover().then(() => {
-        $.ajax({
-            url: appUrl(`/book_metadata/${filename}`),
-            type: 'POST',
-            contentType: 'application/json',
-            data: JSON.stringify(metadata),
-            success: function(response) {
-                invalidateTagsCache();
-                saveButton.text(originalText);
-                _panelSnapshot = null;
-                closeMetadataOverlay();
-                updateBookOnWall(filename, metadata);
-                showToast('Saved');
-            },
-            error: function(xhr, status, error) {
-                const msg = (xhr.responseJSON && xhr.responseJSON.error) || "Couldn't save your changes. Try again.";
-                showToast(msg, 'error');
-                saveButton.text(originalText);
+                const book = loadedBooks.find(b => b.filename === filename);
+                if (book) book.cover = thumb;
             }
-        });
-    }).catch(error => {
-        showToast(typeof error === 'string' && error ? error : "Couldn't change the cover. Try a JPG or PNG.", 'error');
-        saveButton.text(originalText);
+            await apiFetch(`/book_metadata/${encodeURIComponent(filename)}`, {method: 'POST', body: metadata});
+            invalidateTagsCache();
+            closeMetadataOverlay();
+            updateBookOnWall(filename, metadata);
+            showToast('Saved');
+        } catch (err) { showToast(err.message, 'error'); }
     });
 }
 
@@ -679,21 +600,6 @@ function updateBookOnWall(filename, metadata) {
     }
     rerenderLibrary();
     if (!loadedBooks.length) renderEmptyState();
-}
-
-// After a cover change, swap the new (versioned) thumbnail URL into the
-// book's card and into the mirror used to re-render the wall.
-function updateCoverEverywhere(filename, urls) {
-    const coverUrl = urls.thumb || urls.cover;
-    const book = loadedBooks.find(b => b.filename === filename);
-    if (book) book.cover = coverUrl;
-    const readHref = appUrl(`/read/${encodeURIComponent(filename)}`);
-    document.querySelectorAll(`a[href="${CSS.escape(readHref)}"]`).forEach(link => {
-        const card = link.closest('.cover-card');
-        if (!card) return;
-        const img = card.querySelector('img');
-        if (img) img.src = coverUrl;
-    });
 }
 
 // Delete moves the book to the trash on the server; the toast's Undo restores
@@ -767,7 +673,6 @@ function readFilenameFromHref(href) {
     return i === -1 ? null : decodeURIComponent(href.slice(i + marker.length));
 }
 
-// <== FUNCTIONS FOR UPLOADING BOOKS AND COVERS ==>
 // Put a newly added book at the front of the library and flash it.
 function insertNewBook(book) {
     $('#emptyState').hide();
@@ -784,41 +689,16 @@ function insertNewBook(book) {
     }
 }
 
-// Function to trigger the cover upload dialog
-function triggerCoverUpload(filename) {
-    const input = document.getElementById('coverUploadInput');
-    input.dataset.filename = filename;
-    input.value = '';  // so picking the same file twice still fires change
-    input.click();
-}
-
-// Function to handle uploading the new cover image
-async function handleCoverUpload(files) {
-    if (files.length) {
-        // Held until Save; tied to the book the picker was opened for.
-        const filename = document.getElementById('coverUploadInput').dataset.filename;
-        pendingCover = {filename, file: files[0]};
-        refreshDirty();
-        let reader = new FileReader();
-        reader.onload = function(e) {
-            // Update the cover preview immediately with the new image
-            document.getElementById('cover-preview-image').src = e.target.result;
-        };
-        reader.readAsDataURL(files[0]);
-    }
-}
-
-
 // <== FUNCTIONS FOR AUTHENTICATING ==>
 function showLoginDialog() {
-    rememberFocus();
+    holdPage(true);
     $('#loginOverlay').css('display', 'flex').fadeIn();
     $('#username').focus();
 }
 
 function closeLoginDialog() {
     $('#loginOverlay').fadeOut();
-    restoreFocus();
+    holdPage(false);
     $('#loginForm')[0].reset();
     $('#loginError').hide();
 }
@@ -858,9 +738,4 @@ if (!window.isAuthenticated && new URLSearchParams(location.search).has('next') 
 $('.close-login').on('click', () => closeLoginDialog());
 $('.login-overlay').on('click', function(e) {
     if (e.target === this) closeLoginDialog();
-});
-
-// Prevent closing when clicking inside the login content
-$('.login-content').on('click', function(e) {
-    e.stopPropagation();
 });

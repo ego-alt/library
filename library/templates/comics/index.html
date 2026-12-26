@@ -1,7 +1,6 @@
 {% extends "comics/base.html" %}
 {% from "_covers.html" import cover_card %}
 {% from "_shelf.html" import search_box, status_tabs %}
-{% set shelf_search = cards or is_admin %}
 {% set shelf_filter = cards %}
 {% block page_title %}Comics{% endblock %}
 {% block page %}series{% endblock %}
@@ -10,11 +9,9 @@
     {% if is_admin %}<link href="{{ url_for('static', filename='css/manage.css') }}" rel="stylesheet">{% endif %}
 {% endblock %}
 {% block content %}
-{% if shelf_search %}
+{% if cards or is_admin %}
 <div class="library-toolbar">
-    <div class="library-search-row">
-        {{ search_box('Search series', 'Search series') }}
-    </div>
+    {{ search_box('Search series', 'Search series') }}
     {% if shelf_filter %}{{ status_tabs(current_view) }}{% endif %}
 </div>
 {% endif %}

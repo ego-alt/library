@@ -25,7 +25,6 @@ function initSeries() {
 
     function apply() {
         const q = search.value.trim().toLowerCase();
-        search.closest('.library-toolbar')?.classList.toggle('is-searching', Boolean(q));
         let shown = 0;
         for (const card of cards) {
             card.hidden = q ? !card.dataset.name.includes(q) : (view !== 'all' && card.dataset.state !== view);

@@ -83,10 +83,10 @@ h2 { font-weight: 600; line-height: 1.3; }
     text-transform: uppercase;
 }
 .lib-bar__title a { color: var(--color-text-primary); text-decoration: none; }
-.lib-bar__title .icon { margin-right: var(--space-2); }
+.lib-bar__back { display: flex; align-items: center; min-width: 44px; min-height: 44px; margin-left: -4px; }
 .lib-bar__actions { display: flex; align-items: center; gap: var(--space-1); margin-right: -0.75rem; }
 
-/* The bar's icons: night mode and Downloads, quiet until hovered. */
+/* The bar's icons: quiet until hovered. */
 .bar-icon { position: relative; color: var(--color-text-muted); }
 .bar-icon:hover, .bar-icon[aria-current="page"] { color: var(--color-text-primary); }
 /* Something is downloading. */
@@ -345,7 +345,7 @@ h2 { font-weight: 600; line-height: 1.3; }
     .notice-stack {
         right: var(--space-3);
         left: var(--space-3);
-        bottom: var(--space-3);
+        bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px) + var(--corner, 0px));
         align-items: center;
     }
 }
@@ -721,8 +721,7 @@ h2 { font-weight: 600; line-height: 1.3; }
     background: var(--color-highlight-soft);
     color: var(--color-text-primary);
 }
-/* Plain-text input inside the chip row. Selector is specific enough (0,1,1)
- * to beat Bootstrap's `.form-control` (0,1,0) without `!important`. */
+/* Plain-text input inside the chip row. */
 .tag-input-container input {
     border: none;
     background: none;
@@ -790,8 +789,6 @@ h2 { font-weight: 600; line-height: 1.3; }
     color: var(--color-danger);
 }
 
-/* Specificity (0,1,1) beats Bootstrap's `.form-control` (0,1,0), so the
- * override sticks without `!important`. */
 .dark-mode input,
 .dark-mode textarea {
     color: var(--color-text-secondary);
@@ -822,7 +819,7 @@ h2 { font-weight: 600; line-height: 1.3; }
 .offline-banner {
     position: fixed;
     left: 50%;
-    bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px) + var(--corner, 0px));
     transform: translateX(-50%);
     z-index: 1050;
     max-width: calc(100vw - 2 * var(--space-5));
@@ -857,9 +854,7 @@ h2 { font-weight: 600; line-height: 1.3; }
     gap: var(--space-3);
     margin: 0 0 var(--head-gap);
 }
-/* The search box and, at its end, + to add files to this shelf. */
-.library-search-row { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 300px; max-width: 476px; }
-.library-search { position: relative; flex: 1; min-width: 0; }
+.library-search { position: relative; flex: 1 1 300px; max-width: 476px; min-width: 0; }
 .library-search > .icon {
     position: absolute;
     left: 0;   /* flush left, under the name */
@@ -930,7 +925,7 @@ h2 { font-weight: 600; line-height: 1.3; }
 }
 .status-filter button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 /* A search covers every tab, so none is chosen while it's on. */
-.is-searching .status-filter button { color: var(--color-text-muted); border-bottom-color: transparent; }
+.library-toolbar:has(input:not(:placeholder-shown)) .status-filter button { color: var(--color-text-muted); border-bottom-color: transparent; }
 .meta-status { align-self: flex-start; }
 /* A phone's shelf has one row, the bar: its title drops the filter down, and
    search is a circle in the corner that opens into the box (bindSearchBox and
@@ -960,8 +955,7 @@ h2 { font-weight: 600; line-height: 1.3; }
     .wide-only { display: none; }
     .library-toolbar { position: relative; z-index: 20; gap: 0; margin: 0; }
     .lib-bar { transition: background-color var(--dur-base) ease; }
-    body:has(#shelfViews.is-open) .lib-bar { background: var(--color-bg-raised); }
-    .library-search-row { flex: none; }
+    body:has(.shelf-title[aria-expanded="true"]) .lib-bar { background: var(--color-bg-raised); }
 
     #shelfViews {
         position: absolute;
@@ -979,11 +973,11 @@ h2 { font-weight: 600; line-height: 1.3; }
         opacity: 0;
         transition: opacity var(--dur-base) ease, visibility 0s var(--dur-base);
     }
-    #shelfViews.is-open { visibility: visible; opacity: 1; transition-delay: 0s; }
+    body:has(.shelf-title[aria-expanded="true"]) #shelfViews { visibility: visible; opacity: 1; transition-delay: 0s; }
     #shelfViews button { width: 100%; min-height: 44px; border: none; letter-spacing: 0.22em; text-transform: uppercase; font-size: var(--text-sm); }
     #shelfViews button[aria-checked="true"] { text-decoration: underline 1px var(--color-accent); text-underline-offset: 7px; }
 
-    body:has(.is-searching) .shelf-title { color: var(--color-text-muted); }
+    body:has(.library-search input:not(:placeholder-shown)) .shelf-title { color: var(--color-text-muted); }
 
     .library-search {
         --size: 52px;
@@ -992,25 +986,18 @@ h2 { font-weight: 600; line-height: 1.3; }
         right: max(var(--space-4), env(safe-area-inset-right, 0px));
         bottom: calc(var(--space-4) + max(env(safe-area-inset-bottom, 0px), var(--keyboard, 0px)));
         width: var(--size);
+        max-width: none;
         height: var(--size);
         overflow: hidden;
         background: linear-gradient(160deg, var(--glass-lit), var(--glass) 45%, var(--glass-lit));
         -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.8);
         backdrop-filter: blur(var(--glass-blur)) saturate(1.8);
         border-radius: var(--radius-pill);
-        box-shadow: 0 12px 28px -8px rgba(20, 12, 4, 0.38), 0 1px 4px rgba(20, 12, 4, 0.16);
+        box-shadow: 0 12px 28px -8px rgba(20, 12, 4, 0.38), 0 1px 4px rgba(20, 12, 4, 0.16),
+            inset 1px 1px 1px var(--glass-rim), inset -1px -1px 1px var(--glass-rim-low), inset 0 0 0 0.5px var(--glass-rim-low), inset 0 0 10px var(--glass-lit);
         transition: width 0.28s var(--ease-emphasized);
     }
-    .library-search::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
-        pointer-events: none;
-        box-shadow: inset 1px 1px 1px var(--glass-rim), inset -1px -1px 1px var(--glass-rim-low), inset 0 0 0 0.5px var(--glass-rim-low), inset 0 0 10px var(--glass-lit);
-    }
     .library-search > .icon { left: calc((var(--size) - 1.15em) / 2); }
-    .library-search__open { position: absolute; inset: 0; border: none; background: none; cursor: pointer; }
     .library-search__close {
         position: absolute;
         top: 0;
@@ -1024,15 +1011,13 @@ h2 { font-weight: 600; line-height: 1.3; }
         color: var(--color-text-muted);
         cursor: pointer;
     }
-    .library-search__input { height: 100%; padding: 0 var(--size) 0 46px; border: none; opacity: 0; transition: opacity var(--dur-base) ease; }
+    .library-search__input { height: 100%; padding: 0 var(--size) 0 46px; border: none; cursor: pointer; opacity: 0; transition: opacity var(--dur-base) ease; }
     .library-search__input::-webkit-search-cancel-button { display: none; }
-    .library-toolbar:is(.is-open, .is-searching) .library-search { --glass-blur: 16px; --glass: var(--glass-open); width: calc(100vw - 2 * var(--space-4)); }
-    .library-toolbar:is(.is-open, .is-searching) .library-search__input { opacity: 1; }
-    .library-toolbar:is(.is-open, .is-searching) .library-search__open,
-    .library-toolbar:not(.is-open, .is-searching) .library-search__close { display: none; }
+    .library-search:has(input:focus, input:not(:placeholder-shown)) { --glass-blur: 16px; --glass: var(--glass-open); width: calc(100vw - 2 * var(--space-4)); }
+    .library-search__input:is(:focus, :not(:placeholder-shown)) { cursor: text; opacity: 1; }
+    .library-search__input:placeholder-shown:not(:focus) ~ .library-search__close { display: none; }
 
-    .container:has(.library-search) { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
-    body:has(.library-search) :is(.offline-banner, .notice-stack) { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+    :root:has(.library-search) { --corner: 68px; }
     .meta-status button { min-height: 44px; }
 }
 
@@ -1071,8 +1056,8 @@ h2 { font-weight: 600; line-height: 1.3; }
 .container {
     padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
     padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
-    padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+body > .container { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--corner, 0px)); }
 .lib-bar { padding-top: env(safe-area-inset-top, 0px); }
 /* Header icons stay small but get a 44px hit area. */
 .lib-bar__actions .btn {

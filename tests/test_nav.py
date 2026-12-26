@@ -33,6 +33,6 @@ def test_a_reader_adds_books_but_not_comics(standard_client):
 
 def test_a_shelf_s_bar_stands_in_for_its_toolbar_on_a_phone(standard_client, client, book):
     page = standard_client.get("/?view=reading").data.decode()
-    assert 'id="shelfSearch"' in page and 'id="shelfViews"' in page and '>Reading</button>' in page
+    assert 'id="librarySearch"' in page and 'id="shelfViews"' in page and '>Reading</button>' in page
     empty = standard_client.get("/comics/").data.decode()
-    assert 'id="shelfSearch"' not in empty and 'id="shelfFilter"' not in empty
+    assert 'id="librarySearch"' not in empty and 'id="shelfFilter"' not in empty

@@ -123,40 +123,47 @@ function clearSearch(input) {
     input.dispatchEvent(new Event('input'));
 }
 
+/** Whether a card or the sign-in is up. */
+function cardOpen() {
+    return [...document.querySelectorAll('.metadata-overlay, .login-overlay')].some(el => getComputedStyle(el).display !== 'none');
+}
+
+/** Runs on a key pressed anywhere but a field or an open card. */
+function onShortcut(key, run) {
+    document.addEventListener('keydown', (e) => {
+        if (e.key.toLowerCase() !== key || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.target.closest?.('input, textarea, select, [contenteditable]') || cardOpen()) return;
+        e.preventDefault();
+        run();
+    });
+}
+
+/** Keeps focus in a card by making the page behind it inert; letting go puts
+ * focus back where it was. */
+let heldFocus = null;
+function holdPage(on) {
+    if (on) heldFocus = document.activeElement;
+    document.querySelectorAll('body > .lib-bar, body > .container').forEach(el => { el.inert = on; });
+    if (!on) heldFocus?.focus({preventScroll: true});
+}
+
 /** A shelf's search box: "/" jumps to it, Enter puts a phone's keyboard away
- * so the results show, Esc clears it. On a phone it's a circle in the corner
- * that opens into the box, above the keyboard, until it's closed or left empty. */
+ * so the results show, Esc clears it. On a phone it's a circle in the corner,
+ * above the keyboard, that opens into the box while it's in use (index.css). */
 function bindSearchBox(input) {
     if (!input) return;
-    const toolbar = input.closest('.library-toolbar');
-    const open = () => {
-        toolbar.classList.add('is-open');
-        input.focus();
-    };
     const close = () => {
-        toolbar.classList.remove('is-open', 'is-searching');
         if (input.value) clearSearch(input);
         input.blur();
     };
-    document.getElementById('shelfSearch').addEventListener('click', open);
     const cross = document.getElementById('shelfSearchClose');
     cross.addEventListener('mousedown', (e) => e.preventDefault());
     cross.addEventListener('click', close);
-    input.addEventListener('focus', () => toolbar.classList.add('is-open'));
-    const closeIfDone = () => { if (!input.value && document.activeElement !== input) toolbar.classList.remove('is-open'); };
-    input.addEventListener('blur', closeIfDone);
-    input.addEventListener('input', closeIfDone);
     const view = window.visualViewport;
-    const aboveKeyboard = () => toolbar.style.setProperty('--keyboard', `${view.scale > 1 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop)}px`);
+    const aboveKeyboard = () => input.parentElement.style.setProperty('--keyboard', `${view.scale > 1 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop)}px`);
     view?.addEventListener('resize', aboveKeyboard);
     view?.addEventListener('scroll', aboveKeyboard);
-    document.addEventListener('keydown', (e) => {
-        if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
-        if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
-        if ([...document.querySelectorAll('.metadata-overlay, .login-overlay')].some(el => getComputedStyle(el).display !== 'none')) return;
-        e.preventDefault();
-        open();
-    });
+    onShortcut('/', () => input.focus());
     input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
             input.blur();
@@ -173,20 +180,18 @@ function bindSearchBox(input) {
 function bindShelfFilter(title) {
     if (!title) return;
     const views = document.getElementById('shelfViews');
-    const show = (on) => {
-        title.setAttribute('aria-expanded', String(on));
-        views.classList.toggle('is-open', on);
-    };
-    title.addEventListener('click', () => show(title.getAttribute('aria-expanded') !== 'true'));
+    const isOpen = () => title.getAttribute('aria-expanded') === 'true';
+    const show = (on) => title.setAttribute('aria-expanded', on);
+    title.addEventListener('click', () => show(!isOpen()));
     views.addEventListener('click', () => show(false));
     document.addEventListener('click', (e) => {
-        if (!views.classList.contains('is-open') || title.contains(e.target) || views.contains(e.target)) return;
+        if (!isOpen() || title.contains(e.target) || views.contains(e.target)) return;
         e.preventDefault();
         e.stopPropagation();
         show(false);
     }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') show(false); });
-    window.addEventListener('scroll', () => show(false), {passive: true});
+    window.addEventListener('scroll', () => { if (isOpen()) show(false); }, {passive: true});
 }
 
 /** Marks a shelf's chosen tab, and names it in a phone's bar. */
@@ -239,33 +244,6 @@ function formatDate(iso) {
     if (!iso) return '';
     const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
     return `${d} ${MONTHS[m - 1]}${y === new Date().getFullYear() ? '' : ` ${y}`}`;
-}
-
-/** Files dropped anywhere on the page go to onFiles, with `zone` (a
- * .drop-zone) shown while they're dragged over. */
-function enableDropZone(zone, onFiles) {
-    let depth = 0;
-    const hasFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
-    document.addEventListener('dragenter', (e) => {
-        if (!hasFiles(e)) return;
-        depth += 1;
-        zone.hidden = false;
-    });
-    document.addEventListener('dragleave', (e) => {
-        if (!hasFiles(e)) return;
-        depth = Math.max(0, depth - 1);
-        if (!depth) zone.hidden = true;
-    });
-    document.addEventListener('dragover', (e) => {
-        if (hasFiles(e)) e.preventDefault();
-    });
-    document.addEventListener('drop', (e) => {
-        if (!hasFiles(e)) return;
-        e.preventDefault();
-        depth = 0;
-        zone.hidden = true;
-        onFiles(e.dataTransfer.files);
-    });
 }
 
 /** One cover on the wall: the twin of the cover_card macro in _covers.html,
