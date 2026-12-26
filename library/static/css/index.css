@@ -88,7 +88,7 @@ h2 { font-weight: 600; line-height: 1.3; }
 
 /* The bar's icons: quiet until hovered. */
 .bar-icon { position: relative; color: var(--color-text-muted); }
-.bar-icon:hover, .bar-icon[aria-current="page"] { color: var(--color-text-primary); }
+.bar-icon:hover { color: var(--color-text-primary); }
 /* Something is downloading. */
 .bar-icon__dot { position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); }
 @media (max-width: 640px) {

@@ -2,9 +2,7 @@
  * filter's spaced capitals over a strong line, a fine line under every row. A
  * row opens onto a sheet: the shelf filter's sheet, fading in the same way. */
 
-.admin-tabs { margin: 0 0 var(--space-3); }
-.admin-tabs a { border: none; font-weight: 600; letter-spacing: clamp(0.08em, (100vw - 340px) / 14, 0.22em); text-transform: uppercase; }
-.admin-tabs a[aria-current="page"] { text-decoration: underline 1px var(--color-accent); text-underline-offset: 7px; }
+.lib-bar { margin-bottom: var(--space-2); }
 .entry__main .entry__side {
     font-variant: small-caps;
     letter-spacing: 0.08em;

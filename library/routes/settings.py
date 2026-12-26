@@ -1,4 +1,4 @@
-"""Settings, for admins (the tab beside Downloads): where
+"""Settings, for admins (the gear on Downloads): where
 to search and download (shared by books and comics), and how comics are
 looked up and written. This is their JSON API."""
 

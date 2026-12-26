@@ -2,7 +2,7 @@
 and the APIs behind asking for books and series from the shelves' search.
 
   /downloads           in progress (failures that need you first) and wanted
-  /settings            the tab beside it: indexers, clients, comics
+  /settings            the gear on it: indexers, clients, comics
   /api/get/...         searching Open Library and ComicVine/Metron
   /api/downloads/...   the queue; /api/wanted/<kind>/<id>/... searches and
                        grabs for a comic issue or a book request alike
@@ -115,7 +115,7 @@ def _wanted_item(kind: str, item_id: int):
 @downloads_blueprint.get("/settings")
 @login_required
 def settings_page():
-    """Settings, the tab beside Downloads."""
+    """Settings, the gear on Downloads."""
     if not is_admin():
         return redirect(url_for("index_routes.index"))
     return render_template("settings.html")

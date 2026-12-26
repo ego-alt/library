@@ -7,7 +7,6 @@
     <link href="{{ url_for('static', filename='css/manage.css') }}" rel="stylesheet">
 {% endblock %}
 {% block content %}
-{% include "_admin_tabs.html" %}
 {# Only when something's wrong: the worker is down or a client isn't answering. #}
 <p class="section__hint status-line" id="statusLine" role="status" hidden></p>
 
