@@ -6,9 +6,8 @@
 @media not all and (max-width: 640px) { .settings .entry { grid-template-columns: 12em minmax(0, 1fr) auto; } }
 .settings .entry__title { font-weight: 400; }
 .entry__state { color: var(--color-text-primary); }
-/* What's edited in place, not opened, sits on a pane of the shelf's glass. */
-.tile { margin-top: var(--space-2); padding: var(--space-2) var(--space-4); border-radius: var(--radius-lg); background: var(--glass-lit); }
-.dark-mode .tile { background: color-mix(in srgb, var(--glass-lit) 45%, transparent); }
+/* What's edited in place, not opened, sits on a pane of glass. */
+.tile { padding: var(--space-2) var(--space-4); border-radius: var(--radius-lg); }
 .tile > li:last-child { border-bottom-color: transparent; }
 
 .setting { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; margin: 0; cursor: pointer; }

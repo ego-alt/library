@@ -34,6 +34,17 @@
 {% endmacro %}
 
 <form id="settingsForm" class="settings" autocomplete="off">
+    <section class="section" id="releases" aria-label="Choosing releases">
+        <ol class="entries tile glass">
+            <li>{{ words('Prefer', 'preferred_words') }}</li>
+            <li>{{ words('Never', 'rejected_words') }}</li>
+            <li>{{ field('Largest book', 'book_max_size_mb', 'number', 'MB', min=0, step=10, placeholder='no limit') }}</li>
+            <li>{{ field('Largest comic', 'max_size_mb', 'number', 'MB', min=0, step=10, placeholder='no limit') }}</li>
+            <li>{{ field('Look again every', 'search_interval_hours', 'number', 'hours', min=1, required=True) }}</li>
+            <li>{{ tick('Rename comics', 'rename', title='To “Series #001 (Year)”') }}</li>
+        </ol>
+    </section>
+
     <section class="section" id="indexers">
         <div class="section__head"><h2 class="section__title">Indexers</h2><button type="button" class="btn" id="addIndexer">Add</button></div>
         <ol class="entries" id="indexerList"></ol>
@@ -66,18 +77,6 @@
                 {{ field('Username', 'metron_username', placeholder='none') }}
                 {{ field('Password', 'metron_password', 'password', placeholder='none') }}
             {% endcall %}
-        </ol>
-    </section>
-
-    <section class="section" id="releases">
-        <div class="section__head"><h2 class="section__title">Choosing releases</h2></div>
-        <ol class="entries tile">
-            <li>{{ words('Prefer', 'preferred_words') }}</li>
-            <li>{{ words('Never', 'rejected_words') }}</li>
-            <li>{{ field('Largest book', 'book_max_size_mb', 'number', 'MB', min=0, step=10, placeholder='no limit') }}</li>
-            <li>{{ field('Largest comic', 'max_size_mb', 'number', 'MB', min=0, step=10, placeholder='no limit') }}</li>
-            <li>{{ field('Look again every', 'search_interval_hours', 'number', 'hours', min=1, required=True) }}</li>
-            <li>{{ tick('Rename comics', 'rename', title='To “Series #001 (Year)”') }}</li>
         </ol>
     </section>
 
