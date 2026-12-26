@@ -7,7 +7,7 @@
 .settings .entry__title { font-weight: 400; }
 .entry__state { color: var(--color-text-primary); }
 /* What's edited in place, not opened, sits on a pane of the shelf's glass. */
-.tile { margin-top: var(--space-2); padding: var(--space-2) var(--space-4); border-radius: var(--radius-lg); background: var(--glass-lit); }
+.tile { margin-top: var(--space-2); padding: var(--space-1) var(--space-4); border-radius: var(--radius-lg); background: var(--glass-lit); }
 .dark-mode .tile { background: color-mix(in srgb, var(--glass-lit) 45%, transparent); }
 .tile > li:last-child { border-bottom-color: transparent; }
 

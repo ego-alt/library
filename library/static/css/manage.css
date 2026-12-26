@@ -63,7 +63,7 @@ summary.entry::-webkit-details-marker { display: none; }
 @starting-style { .entry-group > details[open] > :not(summary) { opacity: 0; } }
 .entry-group > details[open] {
     margin: 0 calc(-1 * var(--drawer)) -1px;
-    padding: 0 var(--drawer) var(--space-2);
+    padding: 0 var(--drawer) 2px;
     background: var(--color-bg-raised);
     box-shadow: 0 24px 32px -20px var(--color-shadow);
 }
