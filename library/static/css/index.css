@@ -509,9 +509,8 @@ h2 { font-weight: 600; line-height: 1.3; }
     margin: 0;
 }
 /* The one small-capitals label: fields in the details card, sign-in and
-   Settings, Downloads' sub-heads, Get's heading. */
-.meta-label,
-.sub-head {
+   Settings, Get's heading. */
+.meta-label {
     color: var(--color-text-muted);
     font-weight: 600;
     font-size: var(--text-xs);
