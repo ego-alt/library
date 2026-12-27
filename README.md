@@ -99,4 +99,4 @@ uv run flask purge-trash [--days 30]                        # empty the trash (a
 uv run flask backup-db --to <path> [--keep N]               # consistent SQLite snapshot while running
 ```
 
-Cover thumbnails (`instance/thumbs/`), caches (`instance/cache/`) and pending uploads (`BOOK_DIR/.incoming/`) can all be deleted safely. Planned work is in [`docs/roadmap.md`](docs/roadmap.md).
+Cover thumbnails (`instance/thumbs/`), caches (`instance/cache/`) and pending uploads (`BOOK_DIR/.incoming/`) can all be deleted safely. Planned work is in 大鵰's tickets (repo `library`).
