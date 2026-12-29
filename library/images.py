@@ -129,21 +129,34 @@ def fallback_cover_svg(title: str, author: str) -> bytes:
     title_size = 40 if max(map(len, title_lines)) <= 12 else 34
     serif = "Georgia, 'Times New Roman', serif"
     line_gap = round(title_size * 1.15)
-    tspans = "".join(f'<tspan x="40" dy="{0 if i == 0 else line_gap}">{escape(line)}</tspan>' for i, line in enumerate(title_lines))
-    author_tspans = "".join(f'<tspan x="40" dy="{0 if i == 0 else 28}">{escape(line)}</tspan>' for i, line in enumerate(author_lines))
-    svg = "\n".join([
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">',
-        # The blur that makes it read as under paper, and the paper's tooth.
-        '<defs><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>'
-        '<filter id="tooth"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" stitchTiles="stitch"/>'
-        '<feColorMatrix values="0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .3 0 0 0 .22 0"/></filter></defs>',
-        '<rect width="400" height="600" fill="#f4efe6"/>',
-        f'<g filter="url(#soft)" style="mix-blend-mode:multiply"><text x="210" y="520" text-anchor="middle" font-family="{serif}" font-size="560" font-weight="700" fill="{one}" fill-opacity=".85">{glyph}</text>'
-        f'<text x="250" y="560" text-anchor="middle" font-family="{serif}" font-size="560" font-weight="700" fill="{two}" fill-opacity=".7">{glyph}</text></g>',
-        '<rect width="400" height="600" fill="#f7f3ec" fill-opacity=".5"/>',
-        '<rect width="400" height="600" filter="url(#tooth)"/>',
-        f'<text x="40" y="{110 + title_size}" fill="#1f1d1a" font-family="{serif}" font-size="{title_size}" font-weight="600">{tspans}</text>',
-        f'<text x="40" y="530" fill="#1f1d1a" fill-opacity=".8" font-family="{serif}" font-size="22" font-style="italic">{author_tspans}</text>',
-        "</svg>",
-    ])
+    tspans = "".join(
+        f'<tspan x="40" dy="{0 if i == 0 else line_gap}">{escape(line)}</tspan>' for i, line in enumerate(title_lines)
+    )
+    author_tspans = "".join(
+        f'<tspan x="40" dy="{0 if i == 0 else 28}">{escape(line)}</tspan>' for i, line in enumerate(author_lines)
+    )
+    svg = "\n".join(
+        [
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">',
+            # The blur that makes it read as under paper, and the paper's tooth.
+            '<defs><filter id="soft" x="-20%" y="-20%" width="140%" height="140%">'
+            '<feGaussianBlur stdDeviation="9"/></filter>'
+            '<filter id="tooth">'
+            '<feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" stitchTiles="stitch"/>'
+            '<feColorMatrix values="0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .3 0 0 0 .22 0"/></filter></defs>',
+            '<rect width="400" height="600" fill="#f4efe6"/>',
+            '<g filter="url(#soft)" style="mix-blend-mode:multiply">'
+            f'<text x="210" y="520" text-anchor="middle" font-family="{serif}" font-size="560" font-weight="700" '
+            f'fill="{one}" fill-opacity=".85">{glyph}</text>'
+            f'<text x="250" y="560" text-anchor="middle" font-family="{serif}" font-size="560" font-weight="700" '
+            f'fill="{two}" fill-opacity=".7">{glyph}</text></g>',
+            '<rect width="400" height="600" fill="#f7f3ec" fill-opacity=".5"/>',
+            '<rect width="400" height="600" filter="url(#tooth)"/>',
+            f'<text x="40" y="{110 + title_size}" fill="#1f1d1a" font-family="{serif}" '
+            f'font-size="{title_size}" font-weight="600">{tspans}</text>',
+            f'<text x="40" y="530" fill="#1f1d1a" fill-opacity=".8" font-family="{serif}" '
+            f'font-size="22" font-style="italic">{author_tspans}</text>',
+            "</svg>",
+        ]
+    )
     return svg.encode("utf-8")

@@ -141,7 +141,12 @@ def _loop(app) -> None:
                     db.session.rollback()
                 finally:
                     db.session.remove()
-                state[job] = {"ts": time.time(), "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "ok": ok, "message": message}
+                state[job] = {
+                    "ts": time.time(),
+                    "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "ok": ok,
+                    "message": message,
+                }
                 if job == "downloads":
                     state["clients"] = dict(pipeline.client_problems)
             state["heartbeat"] = time.time()

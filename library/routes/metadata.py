@@ -151,7 +151,11 @@ def bulk_update():
     found = {b.filename: b for b in visible_books().filter(Book.filename.in_(filenames))}
     books = [found[f] for f in filenames if f in found]
     with commit_or_rollback():
-        tags = {name.lower(): get_or_create_tag(name, current_user.id) for name in add if name.lower() not in drop} if books else {}
+        tags = (
+            {name.lower(): get_or_create_tag(name, current_user.id) for name in add if name.lower() not in drop}
+            if books
+            else {}
+        )
         dropped = [t.id for t in Tag.query.filter_by(user_id=current_user.id) if t.name.lower() in drop] if drop else []
         for book in books:
             have = {t.lower() for t in _list_book_tags(book.id, current_user.id)}
@@ -159,9 +163,15 @@ def bulk_update():
                 if name not in have:
                     attach_tag(book.id, tag.id, current_user.id)
             if dropped:
-                db.session.execute(book_tags.delete().where(db.and_(
-                    book_tags.c.book_id == book.id, book_tags.c.user_id == current_user.id, book_tags.c.tag_id.in_(dropped),
-                )))
+                db.session.execute(
+                    book_tags.delete().where(
+                        db.and_(
+                            book_tags.c.book_id == book.id,
+                            book_tags.c.user_id == current_user.id,
+                            book_tags.c.tag_id.in_(dropped),
+                        )
+                    )
+                )
             if status_value is not None:
                 _set_bookmark_status(book.id, current_user.id, status_value)
     updated = [b.filename for b in books]

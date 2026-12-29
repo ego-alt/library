@@ -71,7 +71,9 @@ def _issue_or_404(issue_id: int) -> ComicIssue:
 def _progress_by_issue(issue_ids) -> dict:
     if not current_user.is_authenticated or not issue_ids:
         return {}
-    rows = ComicProgress.query.filter(ComicProgress.user_id == current_user.id, ComicProgress.issue_id.in_(list(issue_ids))).all()
+    rows = ComicProgress.query.filter(
+        ComicProgress.user_id == current_user.id, ComicProgress.issue_id.in_(list(issue_ids))
+    ).all()
     return {p.issue_id: p for p in rows}
 
 
@@ -86,7 +88,9 @@ def _up_next(have: list, mine: dict):
     """The issue to open: the one you're partway through (the latest, if
     several), else the first you haven't finished, else the first. Returns
     (issue, its progress if started)."""
-    started = sorted((p for p in mine.values() if not p.finished and p.page > 0), key=lambda p: p.updated_at, reverse=True)
+    started = sorted(
+        (p for p in mine.values() if not p.finished and p.page > 0), key=lambda p: p.updated_at, reverse=True
+    )
     if started:
         return next(i for i in have if i.id == started[0].issue_id), started[0]
     return next((i for i in have if not (i.id in mine and mine[i.id].finished)), have[0] if have else None), None
@@ -109,13 +113,23 @@ def _series_card(series: ComicSeries, progress: dict) -> dict:
         state, line = "finished", f"All {len(have)} read" if len(have) > 1 else "Read"
     else:
         state = "reading" if finished else "unread"
-        line = f"{finished} of {len(have)} read" if finished else (f"{len(have)} issues" if len(have) > 1 else "1 issue")
+        line = (
+            f"{finished} of {len(have)} read" if finished else (f"{len(have)} issues" if len(have) > 1 else "1 issue")
+        )
     if issue is None:
         href, label = url_for("comics.series_page", series_id=series.id), series.display_name
     else:
         href = url_for("comics.read_page", issue_id=issue.id)
         label = f"{'Continue' if started else 'Read'} {series.name} #{issue.number}"
-    return {"series": series, "cover": series_cover(series), "href": href, "label": label, "state": state, "line": line, "last": last.isoformat() if last else ""}
+    return {
+        "series": series,
+        "cover": series_cover(series),
+        "href": href,
+        "label": label,
+        "state": state,
+        "line": line,
+        "last": last.isoformat() if last else "",
+    }
 
 
 def _series_issues(series: ComicSeries) -> tuple[list[dict], dict | None]:
@@ -159,7 +173,15 @@ def index():
 def series_page(series_id):
     series = _series_or_404(series_id)
     issues, up_next = _series_issues(series)
-    return _page("series.html", series=series, cover=series_cover(series), issues=issues, up_next=up_next, pending=series.pending, downloads_ready=_downloads_ready())
+    return _page(
+        "series.html",
+        series=series,
+        cover=series_cover(series),
+        issues=issues,
+        up_next=up_next,
+        pending=series.pending,
+        downloads_ready=_downloads_ready(),
+    )
 
 
 def _downloads_ready() -> bool:
@@ -183,7 +205,14 @@ def read_page(issue_id):
     index = next((n for n, i in enumerate(siblings) if i.id == issue.id), 0)
     prev_issue = siblings[index - 1] if index > 0 else None
     next_issue = siblings[index + 1] if index + 1 < len(siblings) else None
-    return render_template("comics/reader.html", issue=issue, series=issue.series, page=progress.page if progress and not progress.finished else 0, prev_issue=prev_issue, next_issue=next_issue)
+    return render_template(
+        "comics/reader.html",
+        issue=issue,
+        series=issue.series,
+        page=progress.page if progress and not progress.finished else 0,
+        prev_issue=prev_issue,
+        next_issue=next_issue,
+    )
 
 
 # Files
@@ -219,7 +248,9 @@ def issue_cover(issue_id):
     if request.if_none_match.contains(etag):
         return "", 304
     try:
-        data = cached_thumbnail(f"comic-{issue.id}", issue.file_size, width, lambda: archive.first_page(files.abs_path(issue)))
+        data = cached_thumbnail(
+            f"comic-{issue.id}", issue.file_size, width, lambda: archive.first_page(files.abs_path(issue))
+        )
     except Exception:
         abort(404, description="No cover")
     return versioned_response(data, "image/webp", etag)
@@ -284,7 +315,9 @@ def follow_series_by_name():
         if not found:
             return jsonify({"error": "No comic series by that name, so nothing was followed."}), 404
         near = "; ".join(_candidate(row) for row in found[:CANDIDATES_NAMED])
-        return jsonify({"error": f"No single clear match, so nothing was followed. It could be: {near}. Try again with one's id."}), 404
+        return jsonify(
+            {"error": f"No single clear match, so nothing was followed. It could be: {near}. Try again with one's id."}
+        ), 404
     return jsonify({
         "id": series.id,
         "name": series.display_name,
@@ -311,8 +344,18 @@ def series_issues_json(series_id):
     """One series' issues in reading order with your progress, and the next to read."""
     series = _series_or_404(series_id)
     issues, up_next = _series_issues(series)
-    return jsonify({"series": {"id": series.id, "name": series.display_name, "publisher": series.publisher, "description": series.description},
-                    "issues": issues, "up_next": up_next["id"] if up_next else None})
+    return jsonify(
+        {
+            "series": {
+                "id": series.id,
+                "name": series.display_name,
+                "publisher": series.publisher,
+                "description": series.description,
+            },
+            "issues": issues,
+            "up_next": up_next["id"] if up_next else None,
+        }
+    )
 
 
 @comics_blueprint.get("/api/series/<int:series_id>")

@@ -75,9 +75,13 @@ def put_settings():
             })
         data["indexers"] = cleaned
     if "sabnzbd" in data:
-        data["sabnzbd"]["api_key"] = _merge_secret(data["sabnzbd"].get("api_key", ""), current["sabnzbd"].get("api_key", ""))
+        data["sabnzbd"]["api_key"] = _merge_secret(
+            data["sabnzbd"].get("api_key", ""), current["sabnzbd"].get("api_key", "")
+        )
     if "qbittorrent" in data:
-        data["qbittorrent"]["password"] = _merge_secret(data["qbittorrent"].get("password", ""), current["qbittorrent"].get("password", ""))
+        data["qbittorrent"]["password"] = _merge_secret(
+            data["qbittorrent"].get("password", ""), current["qbittorrent"].get("password", "")
+        )
     for key in ("preferred_words", "rejected_words"):
         if isinstance(data.get(key), str):
             data[key] = [w.strip() for w in data[key].split(",") if w.strip()]
@@ -95,17 +99,31 @@ def test_settings():
     current, about = settings.get_all(), {}
     try:
         if what == "comicvine":
-            providers.ComicVine(_merge_secret(values.get("comicvine_api_key", ""), current["comicvine_api_key"])).search_series("batman")
+            providers.ComicVine(
+                _merge_secret(values.get("comicvine_api_key", ""), current["comicvine_api_key"])
+            ).search_series("batman")
         elif what == "metron":
-            providers.Metron(values.get("metron_username", ""), _merge_secret(values.get("metron_password", ""), current["metron_password"])).search_series("batman")
+            providers.Metron(
+                values.get("metron_username", ""),
+                _merge_secret(values.get("metron_password", ""), current["metron_password"]),
+            ).search_series("batman")
         elif what == "indexer":
             indexer = dict(values)
-            indexer["api_key"] = _merge_secret(values.get("api_key", ""), _saved_indexer(values, current["indexers"]).get("api_key", ""))
+            indexer["api_key"] = _merge_secret(
+                values.get("api_key", ""), _saved_indexer(values, current["indexers"]).get("api_key", "")
+            )
             about = indexers.check(indexer)
         elif what == "sabnzbd":
-            about = clients.SABnzbd({**values, "api_key": _merge_secret(values.get("api_key", ""), current["sabnzbd"].get("api_key", ""))}).check()
+            about = clients.SABnzbd(
+                {**values, "api_key": _merge_secret(values.get("api_key", ""), current["sabnzbd"].get("api_key", ""))}
+            ).check()
         elif what == "qbittorrent":
-            about = clients.QBittorrent({**values, "password": _merge_secret(values.get("password", ""), current["qbittorrent"].get("password", ""))}).check()
+            about = clients.QBittorrent(
+                {
+                    **values,
+                    "password": _merge_secret(values.get("password", ""), current["qbittorrent"].get("password", "")),
+                }
+            ).check()
         else:
             return jsonify({"error": "Nothing to test here."}), 400
     except (providers.ProviderError, indexers.IndexerError, clients.ClientError) as e:

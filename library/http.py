@@ -5,9 +5,13 @@ import httpx
 from .config import USER_AGENT
 
 
-def http_client(transport: httpx.BaseTransport | None = None, *, timeout: float = 20, headers: dict | None = None, **options) -> httpx.Client:
+def http_client(
+    transport: httpx.BaseTransport | None = None, *, timeout: float = 20, headers: dict | None = None, **options
+) -> httpx.Client:
     """A client that says who we are and gives up in time. `transport` is for tests."""
-    return httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT, **(headers or {})}, transport=transport, **options)
+    return httpx.Client(
+        timeout=timeout, headers={"User-Agent": USER_AGENT, **(headers or {})}, transport=transport, **options
+    )
 
 
 def newznab_url(address: str) -> str:

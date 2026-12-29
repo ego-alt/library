@@ -103,7 +103,9 @@ class SABnzbd(Client):
         return self._checked([c for c in self._call("get_cats").get("categories") or [] if c != "*"])
 
     def add(self, url: str, title: str, download_id: int, protocol: str = "usenet", kind: str = "comic") -> str:
-        data = self._call("addurl", name=url, nzbname=f"{title} [shelves-{download_id}]", cat=category(self.config, kind))
+        data = self._call(
+            "addurl", name=url, nzbname=f"{title} [shelves-{download_id}]", cat=category(self.config, kind)
+        )
         ids = data.get("nzo_ids") or []
         if not data.get("status") or not ids:
             raise ClientError("SABnzbd didn't take the NZB.")
@@ -122,7 +124,12 @@ class SABnzbd(Client):
             if status == "Completed":
                 return JobState("done", 1.0, self.seen_here(slot.get("storage")))
             if status == "Failed":
-                return JobState("failed", error=f"SABnzbd couldn't finish it ({slot['fail_message']})." if slot.get("fail_message") else "SABnzbd couldn't finish it.")
+                return JobState(
+                    "failed",
+                    error=f"SABnzbd couldn't finish it ({slot['fail_message']})."
+                    if slot.get("fail_message")
+                    else "SABnzbd couldn't finish it.",
+                )
             # Verifying, Repairing, Extracting, Moving…
             return JobState("downloading", 0.99)
         return JobState("missing", error="It disappeared from SABnzbd.")
@@ -144,7 +151,10 @@ class QBittorrent(Client):
     label = "qBittorrent"
     _DONE = {"uploading", "stalledUP", "pausedUP", "stoppedUP", "queuedUP", "forcedUP", "checkingUP"}
     _FAILED = {"error", "missingFiles"}
-    _WHY = {"missingFiles": "Its files went missing from qBittorrent.", "error": "qBittorrent ran into an error with it."}
+    _WHY = {
+        "missingFiles": "Its files went missing from qBittorrent.",
+        "error": "qBittorrent ran into an error with it.",
+    }
 
     def __init__(self, config: dict, transport: httpx.BaseTransport | None = None):
         if not config.get("url"):
@@ -158,7 +168,10 @@ class QBittorrent(Client):
         if self._logged_in:
             return
         try:
-            response = self.http.post(f"{self.base}/api/v2/auth/login", data={"username": self.config.get("username", ""), "password": self.config.get("password", "")})
+            response = self.http.post(
+                f"{self.base}/api/v2/auth/login",
+                data={"username": self.config.get("username", ""), "password": self.config.get("password", "")},
+            )
         except httpx.HTTPError as e:
             raise ClientError("qBittorrent isn't answering. Check its address in Settings.") from e
         if response.status_code not in (200, 204) or response.text.strip() == "Fails.":
@@ -183,7 +196,9 @@ class QBittorrent(Client):
 
     def add(self, url: str, title: str, download_id: int, protocol: str = "usenet", kind: str = "comic") -> str:
         tag = f"shelves-{download_id}"
-        response = self._request("POST", "torrents/add", data={"urls": url, "category": category(self.config, kind), "tags": tag})
+        response = self._request(
+            "POST", "torrents/add", data={"urls": url, "category": category(self.config, kind), "tags": tag}
+        )
         if response.text.strip() == "Fails.":
             raise ClientError("qBittorrent didn't take the torrent.")
         return tag
@@ -216,7 +231,10 @@ def client_for(protocol: str, name: str | None = None):
         return SABnzbd(sab)
     if name == "qbittorrent" or (name is None and protocol == "torrent" and qbit.get("url")):
         return QBittorrent(qbit)
-    raise ClientError(f"No download client for {protocol} is set up: add {'SABnzbd' if protocol == 'usenet' else 'qBittorrent'} in Settings.")
+    raise ClientError(
+        f"No download client for {protocol} is set up: "
+        f"add {'SABnzbd' if protocol == 'usenet' else 'qBittorrent'} in Settings."
+    )
 
 
 def can_download(protocol: str) -> bool:

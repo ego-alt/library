@@ -172,9 +172,14 @@ def _tags(client, filename):
 def test_bulk_adds_and_removes_tags_on_many_books(standard_client, book, book_dir, sample_epub_bytes):
     other = _second_book(book_dir, sample_epub_bytes)
     standard_client.post(f"/book_metadata/{book.filename}", json={"tags": ["Old", "Keep"]})
-    r = standard_client.post("/api/books/bulk", json={
-        "filenames": [book.filename, other.filename, "missing.epub"], "add_tags": ["Noir", "Keep"], "remove_tags": ["old"],
-    })
+    r = standard_client.post(
+        "/api/books/bulk",
+        json={
+            "filenames": [book.filename, other.filename, "missing.epub"],
+            "add_tags": ["Noir", "Keep"],
+            "remove_tags": ["old"],
+        },
+    )
     assert r.status_code == 200
     assert r.get_json() == {"updated": [book.filename, other.filename], "not_found": ["missing.epub"]}
     assert sorted(_tags(standard_client, book.filename)) == ["Keep", "Noir"], "added once, others kept, old gone"
@@ -188,7 +193,9 @@ def test_bulk_adds_a_tag_once_whatever_its_case(standard_client, book):
 
 def test_bulk_makes_no_tag_when_no_book_gets_it(standard_client, book):
     standard_client.post("/api/books/bulk", json={"filenames": ["missing.epub"], "add_tags": ["Ghost"]})
-    standard_client.post("/api/books/bulk", json={"filenames": [book.filename], "add_tags": ["Ghost"], "remove_tags": ["ghost"]})
+    standard_client.post(
+        "/api/books/bulk", json={"filenames": [book.filename], "add_tags": ["Ghost"], "remove_tags": ["ghost"]}
+    )
     assert standard_client.get("/tags").get_json() == []
 
 
@@ -202,9 +209,14 @@ def test_a_tag_you_have_is_reused_whatever_its_case(standard_client, book, book_
 
 def test_bulk_sets_the_reading_status(standard_client, book, book_dir, sample_epub_bytes):
     other = _second_book(book_dir, sample_epub_bytes)
-    r = standard_client.post("/api/books/bulk", json={"filenames": [book.filename, other.filename], "status": BookProgressChoice.FINISHED.value})
+    r = standard_client.post(
+        "/api/books/bulk",
+        json={"filenames": [book.filename, other.filename], "status": BookProgressChoice.FINISHED.value},
+    )
     assert r.status_code == 200
-    assert {standard_client.get(f"/book_metadata/{f}").get_json()["status"] for f in (book.filename, other.filename)} == {BookProgressChoice.FINISHED.value}
+    assert {
+        standard_client.get(f"/book_metadata/{f}").get_json()["status"] for f in (book.filename, other.filename)
+    } == {BookProgressChoice.FINISHED.value}
 
 
 def test_bulk_skips_books_you_cant_see_and_needs_something_to_do(standard_client, book, book_dir, sample_epub_bytes):
@@ -212,4 +224,7 @@ def test_bulk_skips_books_you_cant_see_and_needs_something_to_do(standard_client
     r = standard_client.post("/api/books/bulk", json={"filenames": [hidden.filename], "add_tags": ["x"]})
     assert r.get_json() == {"updated": [], "not_found": ["hidden.epub"]}
     assert standard_client.post("/api/books/bulk", json={"filenames": [book.filename]}).status_code == 400
-    assert standard_client.post("/api/books/bulk", json={"filenames": [book.filename], "status": "Nope"}).status_code == 400
+    assert (
+        standard_client.post("/api/books/bulk", json={"filenames": [book.filename], "status": "Nope"}).status_code
+        == 400
+    )

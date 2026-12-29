@@ -21,18 +21,36 @@ from tests._epub_builder import build_epub3
 FEED = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
 <channel>
-  <item><title>Ursula K Le Guin - The Left Hand of Darkness (1969) (retail) (epub)</title><enclosure url="https://idx/get/1" length="900000"/></item>
-  <item><title>Ursula K Le Guin - The Left Hand of Darkness (audiobook) mp3</title><enclosure url="https://idx/get/2" length="300000000"/></item>
-  <item><title>Le Guin - The Left Hand of Darkness [pdf]</title><enclosure url="https://idx/get/3" length="5000000"/></item>
-  <item><title>Ursula Le Guin - Hainish Collection 8 books epub</title><enclosure url="https://idx/get/4" length="9000000"/></item>
-  <item><title>Someone Else - The Left Hand of Darkness epub</title><enclosure url="https://idx/get/5" length="900000"/></item>
+  <item><title>Ursula K Le Guin - The Left Hand of Darkness (1969) (retail) (epub)</title>
+    <enclosure url="https://idx/get/1" length="900000"/>
+    </item>
+  <item><title>Ursula K Le Guin - The Left Hand of Darkness (audiobook) mp3</title>
+    <enclosure url="https://idx/get/2" length="300000000"/>
+    </item>
+  <item><title>Le Guin - The Left Hand of Darkness [pdf]</title>
+    <enclosure url="https://idx/get/3" length="5000000"/>
+    </item>
+  <item><title>Ursula Le Guin - Hainish Collection 8 books epub</title>
+    <enclosure url="https://idx/get/4" length="9000000"/>
+    </item>
+  <item><title>Someone Else - The Left Hand of Darkness epub</title>
+    <enclosure url="https://idx/get/5" length="900000"/>
+    </item>
 </channel>
 </rss>"""
 
 
 @pytest.fixture
 def wanted(app):
-    request, _ = request_book({"ol_key": "/works/OL59863W", "title": "The Left Hand of Darkness", "author": "Ursula K. Le Guin", "year": 1969}, None)
+    request, _ = request_book(
+        {
+            "ol_key": "/works/OL59863W",
+            "title": "The Left Hand of Darkness",
+            "author": "Ursula K. Le Guin",
+            "year": 1969,
+        },
+        None,
+    )
     return request
 
 
@@ -83,8 +101,15 @@ def test_request_search_download_and_import(app, wanted, tmp_path, monkeypatch, 
     monkeypatch.setattr(clients, "client_for", lambda protocol, name=None: client)
     monkeypatch.setattr(clients, "can_download", lambda protocol: True)
     asked = []
-    monkeypatch.setattr(indexers, "search", lambda indexer, query, kind="comic", transport=None: asked.append((query, kind)) or indexers.parse_feed(FEED, indexer["name"], "usenet"))
-    settings.set_many({"indexers": [{"name": "Geek", "kind": "newznab", "url": "https://idx", "api_key": "k", "enabled": True}]})
+    monkeypatch.setattr(
+        indexers,
+        "search",
+        lambda indexer, query, kind="comic", transport=None: asked.append((query, kind))
+        or indexers.parse_feed(FEED, indexer["name"], "usenet"),
+    )
+    settings.set_many(
+        {"indexers": [{"name": "Geek", "kind": "newznab", "url": "https://idx", "api_key": "k", "enabled": True}]}
+    )
 
     assert pipeline.search_wanted() == 1
     assert asked[0] == ("The Left Hand of Darkness guin", "book")
@@ -94,13 +119,17 @@ def test_request_search_download_and_import(app, wanted, tmp_path, monkeypatch, 
 
     done = tmp_path / "complete" / "Left Hand"
     done.mkdir(parents=True)
-    (done / "The Left Hand of Darkness - Ursula K. Le Guin.epub").write_bytes(build_epub3(title="The Left Hand of Darkness", author="Ursula K. Le Guin"))
+    (done / "The Left Hand of Darkness - Ursula K. Le Guin.epub").write_bytes(
+        build_epub3(title="The Left Hand of Darkness", author="Ursula K. Le Guin")
+    )
     (done / "cover.jpg").write_bytes(b"x")
     client.states[download.client_ref] = clients.JobState("done", 1.0, str(done))
     assert pipeline.check_downloads() == 0
     assert download.status == DL_DONE and wanted.status == DOWNLOADED
     book = Book.query.one()
-    assert wanted.book_id == book.id and book.title == "The Left Hand of Darkness" and (book_dir / book.filename).exists()
+    assert (
+        wanted.book_id == book.id and book.title == "The Left Hand of Darkness" and (book_dir / book.filename).exists()
+    )
 
 
 @pytest.mark.parametrize("by_hand", [True, False])
@@ -108,7 +137,9 @@ def test_two_searches_at_once_grab_one_release(admin_client, wanted, monkeypatch
     client = FakeClient()
     monkeypatch.setattr(clients, "client_for", lambda protocol, name=None: client)
     monkeypatch.setattr(clients, "can_download", lambda protocol: True)
-    settings.set_many({"indexers": [{"name": "Geek", "kind": "newznab", "url": "https://idx", "api_key": "k", "enabled": True}]})
+    settings.set_many(
+        {"indexers": [{"name": "Geek", "kind": "newznab", "url": "https://idx", "api_key": "k", "enabled": True}]}
+    )
 
     def search(indexer, query, kind="comic", transport=None):
         releases = indexers.parse_feed(FEED, indexer["name"], "usenet")
@@ -151,15 +182,42 @@ def test_openlibrary_search_parses_docs():
 
     def handler(request):
         assert request.url.params["q"] == "piranesi"
-        return httpx.Response(200, json={"docs": [{"key": "/works/OL1W", "title": "Piranesi", "author_name": ["Susanna Clarke"], "first_publish_year": 2020, "cover_i": 123}, {"title": "no key"}]})
+        return httpx.Response(
+            200,
+            json={
+                "docs": [
+                    {
+                        "key": "/works/OL1W",
+                        "title": "Piranesi",
+                        "author_name": ["Susanna Clarke"],
+                        "first_publish_year": 2020,
+                        "cover_i": 123,
+                    },
+                    {"title": "no key"},
+                ]
+            },
+        )
 
     results = openlibrary.search("piranesi", transport=httpx.MockTransport(handler))
-    assert results == [{"ol_key": "/works/OL1W", "title": "Piranesi", "author": "Susanna Clarke", "year": 2020, "cover_url": "https://covers.openlibrary.org/b/id/123-M.jpg"}]
+    assert results == [
+        {
+            "ol_key": "/works/OL1W",
+            "title": "Piranesi",
+            "author": "Susanna Clarke",
+            "year": 2020,
+            "cover_url": "https://covers.openlibrary.org/b/id/123-M.jpg",
+        }
+    ]
 
 
 def test_openlibrary_takes_a_two_character_title():
     import httpx
 
     asked = []
-    openlibrary.search("三体", transport=httpx.MockTransport(lambda r: asked.append(r.url.params["q"]) or httpx.Response(200, json={"docs": []})))
+    openlibrary.search(
+        "三体",
+        transport=httpx.MockTransport(
+            lambda r: asked.append(r.url.params["q"]) or httpx.Response(200, json={"docs": []})
+        ),
+    )
     assert asked == ['title:"三体"']

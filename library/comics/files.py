@@ -110,11 +110,22 @@ def import_file(src: str, issue: ComicIssue, *, remove_source: bool = True) -> C
     opts = settings.get_all()
     original = os.path.basename(src)
     folder = series_folder(series)
-    filename = os.path.join(folder, issue_filename(series, issue)) if opts["rename"] else os.path.join(folder, names.safe_filename(names.strip_extension(original)) + ".cbz")
+    filename = (
+        os.path.join(folder, issue_filename(series, issue))
+        if opts["rename"]
+        else os.path.join(folder, names.safe_filename(names.strip_extension(original)) + ".cbz")
+    )
     dest = os.path.join(comic_dir(), filename)
 
     old = abs_path(issue) if issue.filename else None
-    pages = archive.write_cbz(src, dest, metadata=lambda pages: (archive.comicinfo_xml(issue, series, pages, original), archive.metroninfo_xml(issue, series, pages, original)))
+    pages = archive.write_cbz(
+        src,
+        dest,
+        metadata=lambda pages: (
+            archive.comicinfo_xml(issue, series, pages, original),
+            archive.metroninfo_xml(issue, series, pages, original),
+        ),
+    )
     if old and os.path.abspath(old) != os.path.abspath(dest) and os.path.exists(old):
         os.remove(old)
 

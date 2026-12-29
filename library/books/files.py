@@ -73,7 +73,15 @@ def read_epub(path: str, *, needs_toc: bool = True) -> dict:
 
 
 @contextmanager
-def shelving(src: str, *, title: str | None, author: str | None, cover_path: str | None, uploaded_by: int | None, keep_source: bool = False) -> Iterator[Book]:
+def shelving(
+    src: str,
+    *,
+    title: str | None,
+    author: str | None,
+    cover_path: str | None,
+    uploaded_by: int | None,
+    keep_source: bool = False,
+) -> Iterator[Book]:
     """Copy (keep_source) or move an EPUB into the library and yield its new row, for
     anything to be saved along with it. If that fails, the file goes back."""
     title = (title or "").strip()[:200] or "Untitled"
@@ -88,7 +96,14 @@ def shelving(src: str, *, title: str | None, author: str | None, cover_path: str
         shutil.move(src, dest)
     try:
         with commit_or_rollback():
-            book = Book(title=title, author=author, filename=filename, cover_path=cover_path, access_level=AccessLevelChoice.STANDARD.value, uploaded_by=uploaded_by)
+            book = Book(
+                title=title,
+                author=author,
+                filename=filename,
+                cover_path=cover_path,
+                access_level=AccessLevelChoice.STANDARD.value,
+                uploaded_by=uploaded_by,
+            )
             db.session.add(book)
             db.session.flush()
             yield book
@@ -100,10 +115,24 @@ def shelving(src: str, *, title: str | None, author: str | None, cover_path: str
         raise
 
 
-def add_epub(src: str, *, title: str | None = None, author: str | None = None, uploaded_by: int | None = None, keep_source: bool = False) -> Book:
+def add_epub(
+    src: str,
+    *,
+    title: str | None = None,
+    author: str | None = None,
+    uploaded_by: int | None = None,
+    keep_source: bool = False,
+) -> Book:
     """Put an EPUB in the library. The title and author default to the file's own."""
     found = read_epub(src)
-    with shelving(src, title=title or found["title"], author=author or found["author"], cover_path=found["cover_path"], uploaded_by=uploaded_by, keep_source=keep_source) as book:
+    with shelving(
+        src,
+        title=title or found["title"],
+        author=author or found["author"],
+        cover_path=found["cover_path"],
+        uploaded_by=uploaded_by,
+        keep_source=keep_source,
+    ) as book:
         return book
 
 

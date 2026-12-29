@@ -34,14 +34,22 @@ def _file_row(path: str, folder: str, series_names: dict) -> dict:
     match = comic_files.match_file(path)
     guess = match.series.id if match.series else None
     if guess is None and match.parsed.series:
-        close = difflib.get_close_matches(match.parsed.series.lower(), {n.lower(): i for i, n in series_names.items()}, n=1, cutoff=0.6)
+        close = difflib.get_close_matches(
+            match.parsed.series.lower(), {n.lower(): i for i, n in series_names.items()}, n=1, cutoff=0.6
+        )
         guess = next((i for i, n in series_names.items() if close and n.lower() == close[0]), None)
     return {
         "guess": guess,
         "path": os.path.relpath(path, folder),
         "size": os.path.getsize(path),
         "parsed": {"series": match.parsed.series, "number": match.parsed.number, "year": match.parsed.year},
-        "issue": {"id": match.issue.id, "label": f"{match.series.display_name} #{match.issue.number}", "number": match.issue.number} if match.issue else None,
+        "issue": {
+            "id": match.issue.id,
+            "label": f"{match.series.display_name} #{match.issue.number}",
+            "number": match.issue.number,
+        }
+        if match.issue
+        else None,
         "series": {"id": match.series.id, "name": match.series.display_name} if match.series else None,
         "reason": match.reason,
     }

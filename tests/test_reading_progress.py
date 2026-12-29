@@ -113,8 +113,13 @@ def test_books_carry_when_you_last_read_them_and_filter_by_it(standard_client, s
     this_year = _add_book(book_dir, "a.epub", "This Year")
     last_year = _add_book(book_dir, "b.epub", "Last Year")
     _add_book(book_dir, "c.epub", "Never Opened")
-    for book, when in ((this_year, datetime(2026, 3, 1, 12, tzinfo=timezone.utc)), (last_year, datetime(2025, 12, 31, 23, tzinfo=timezone.utc))):
-        db.session.add(Bookmark(user_id=standard_user.id, book_id=book.id, status=BookProgressChoice.FINISHED, last_read=when))
+    for book, when in (
+        (this_year, datetime(2026, 3, 1, 12, tzinfo=timezone.utc)),
+        (last_year, datetime(2025, 12, 31, 23, tzinfo=timezone.utc)),
+    ):
+        db.session.add(
+            Bookmark(user_id=standard_user.id, book_id=book.id, status=BookProgressChoice.FINISHED, last_read=when)
+        )
     db.session.commit()
     r = standard_client.get("/load_more/0?view=finished&read_from=2026-01-01&read_to=2026-12-31")
     assert [(b["title"], b["last_read"]) for b in r.get_json()] == [("This Year", "2026-03-01T12:00:00+00:00")]

@@ -29,16 +29,28 @@ def events(response):
 
 
 def test_ask_streams_the_models_answer(standard_client, sent):
-    r = standard_client.post("/ask", json={"text": " ephemeral ", "context": "a joy, ephemeral as snow", "question": " what does it mean? "})
+    r = standard_client.post(
+        "/ask", json={"text": " ephemeral ", "context": "a joy, ephemeral as snow", "question": " what does it mean? "}
+    )
     assert r.status_code == 200 and events(r) == [{"text": "a "}, {"text": "definition"}, {"done": True}]
     assert r.headers["X-Accel-Buffering"] == "no", "nginx passes the pieces on as they come"
-    assert sent[0]["messages"] == [{"role": "user", "content": "Selection: ephemeral\nParagraph: a joy, ephemeral as snow\n\nQuestion: what does it mean?"}]
+    assert sent[0]["messages"] == [
+        {
+            "role": "user",
+            "content": "Selection: ephemeral\nParagraph: a joy, ephemeral as snow\n\nQuestion: what does it mean?",
+        }
+    ]
     assert sent[0]["timeout"] == reader.ASK_TIMEOUT and "temperature" not in sent[0]
 
 
 def test_a_question_carries_the_exchange_so_far(standard_client, sent):
-    history = [{"question": "what is it?", "answer": "A sailing ship."}, {"question": "how big?", "answer": "Three masts."}]
-    standard_client.post("/ask", json={"text": "barque", "context": "the barque sailed", "question": " where from? ", "history": history}).get_data()
+    history = [
+        {"question": "what is it?", "answer": "A sailing ship."},
+        {"question": "how big?", "answer": "Three masts."},
+    ]
+    standard_client.post(
+        "/ask", json={"text": "barque", "context": "the barque sailed", "question": " where from? ", "history": history}
+    ).get_data()
     assert sent[0]["messages"] == [
         {"role": "user", "content": "Selection: barque\nParagraph: the barque sailed\n\nQuestion: what is it?"},
         {"role": "assistant", "content": "A sailing ship."},
@@ -51,7 +63,9 @@ def test_a_question_carries_the_exchange_so_far(standard_client, sent):
 def test_ask_leaves_out_what_the_page_got_wrong_and_keeps_the_selection_first(standard_client, sent):
     history = ["junk", {"question": "q?", "answer": ""}, {"question": "", "answer": "no question"}]
     history += [{"question": f"q{n}", "answer": f"a{n}"} for n in range(12)]
-    standard_client.post("/ask", json={"text": "barque", "context": "c", "question": "last?", "history": history}).get_data()
+    standard_client.post(
+        "/ask", json={"text": "barque", "context": "c", "question": "last?", "history": history}
+    ).get_data()
     messages = sent[0]["messages"]
     assert len(messages) == 2 * reader.ASK_HISTORY + 1, "the last 8 exchanges, then the question"
     assert messages[0]["content"] == "Selection: barque\nParagraph: c\n\nQuestion: q4"
@@ -87,7 +101,9 @@ def test_an_answer_that_stops_part_way_says_so(standard_client, monkeypatch):
 
 
 def test_ask_reaches_a_server_that_isnt_there_as_a_502(standard_client):
-    assert standard_client.post("/ask", json={"text": "x", "context": "y", "question": "why?"}).status_code == 502   # conftest's address
+    assert (
+        standard_client.post("/ask", json={"text": "x", "context": "y", "question": "why?"}).status_code == 502
+    )  # conftest's address
 
 
 @pytest.mark.parametrize("unset", ["LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"])

@@ -39,7 +39,9 @@ def upgrade():
     with op.batch_alter_table("downloads") as batch:
         batch.add_column(sa.Column("kind", sa.String(10), nullable=False, server_default="comic"))
         batch.add_column(sa.Column("book_request_id", sa.Integer()))
-        batch.create_foreign_key("fk_downloads_book_request_id", "book_requests", ["book_request_id"], ["id"], ondelete="SET NULL")
+        batch.create_foreign_key(
+            "fk_downloads_book_request_id", "book_requests", ["book_request_id"], ["id"], ondelete="SET NULL"
+        )
     with op.batch_alter_table("downloads") as batch:
         batch.alter_column("kind", server_default=None)
     op.create_index("ix_downloads_issue_id", "downloads", ["issue_id"])

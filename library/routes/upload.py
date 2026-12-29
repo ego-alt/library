@@ -80,7 +80,10 @@ def upload_book():
     except NotABookError as e:
         os.remove(path)
         if isinstance(e, NoContentsError):
-            message = "This book has no table of contents, so it can't be added. Re-exporting it from Calibre usually fixes this."
+            message = (
+                "This book has no table of contents, so it can't be added. "
+                "Re-exporting it from Calibre usually fixes this."
+            )
         else:
             current_app.logger.error(f"Failed to process EPUB file: {e}")
             message = "Couldn't read this file. It may be damaged or not a real EPUB."

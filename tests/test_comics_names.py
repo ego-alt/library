@@ -40,7 +40,19 @@ def test_parse_flags_annuals_and_trades():
     assert trade.trade and trade.number is None
 
 
-@pytest.mark.parametrize("raw, normal", [("001", "1"), ("1.0", "1"), ("1.50", "1.5"), ("#12", "12"), ("1.mu", "1.MU"), ("½", "½"), ("-1", "-1"), ("", None)])
+@pytest.mark.parametrize(
+    "raw, normal",
+    [
+        ("001", "1"),
+        ("1.0", "1"),
+        ("1.50", "1.5"),
+        ("#12", "12"),
+        ("1.mu", "1.MU"),
+        ("½", "½"),
+        ("-1", "-1"),
+        ("", None),
+    ],
+)
 def test_normalize_number(raw, normal):
     assert normalize_number(raw) == normal
 

@@ -4,7 +4,8 @@ import pathlib
 import re
 
 CSS = pathlib.Path(__file__).resolve().parent.parent / "library" / "static" / "css"
-SIZE = r"var\(--(text-[\w-]+|reader-font-size)[^)]*\)|inherit|0|[\d.]+(em|%)"   # a token, inherited, or relative (a book's headings, sub/sup)
+# A token, inherited, or relative (a book's headings, sub/sup).
+SIZE = r"var\(--(text-[\w-]+|reader-font-size)[^)]*\)|inherit|0|[\d.]+(em|%)"
 
 
 def _sizes(css):
@@ -17,7 +18,13 @@ def _sizes(css):
 
 
 def test_font_sizes_come_from_tokens():
-    raw = [f"{p.name}: {v}" for p in sorted(CSS.glob("*.css")) if p.name != "tokens.css" for v in _sizes(p.read_text()) if not re.fullmatch(SIZE, v)]
+    raw = [
+        f"{p.name}: {v}"
+        for p in sorted(CSS.glob("*.css"))
+        if p.name != "tokens.css"
+        for v in _sizes(p.read_text())
+        if not re.fullmatch(SIZE, v)
+    ]
     assert not raw, "use a --text-* token from tokens.css:\n" + "\n".join(raw)
 
 

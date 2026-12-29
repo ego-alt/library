@@ -56,7 +56,16 @@ class Release:
 
     def public(self) -> dict:
         """For the browser: everything but the link, which can hold the indexer's key."""
-        return {"title": self.title, "size": self.size, "indexer": self.indexer, "protocol": self.protocol, "published": self.published, "seeders": self.seeders, "score": round(self.score, 2), "note": self.note}
+        return {
+            "title": self.title,
+            "size": self.size,
+            "indexer": self.indexer,
+            "protocol": self.protocol,
+            "published": self.published,
+            "seeders": self.seeders,
+            "score": round(self.score, 2),
+            "note": self.note,
+        }
 
 
 def _attrs(item: ET.Element) -> dict:
@@ -89,7 +98,9 @@ def parse_feed(xml: bytes | str, indexer: str, protocol: str) -> list[Release]:
         if not title or not url:
             continue
         attrs = _attrs(item)
-        size = attrs.get("size") or (enclosure.get("length") if enclosure is not None else None) or item.findtext("size")
+        size = (
+            attrs.get("size") or (enclosure.get("length") if enclosure is not None else None) or item.findtext("size")
+        )
         published = item.findtext("pubDate")
         try:
             published = parsedate_to_datetime(published).date().isoformat() if published else None
@@ -120,7 +131,9 @@ def _ask(indexer: dict, transport: httpx.BaseTransport | None, timeout: float, *
         return http.get(newznab_url(indexer["url"]), params={**params, "apikey": indexer.get("api_key", "")})
 
 
-def search(indexer: dict, query: str, kind: str = "comic", transport: httpx.BaseTransport | None = None) -> list[Release]:
+def search(
+    indexer: dict, query: str, kind: str = "comic", transport: httpx.BaseTransport | None = None
+) -> list[Release]:
     """Search one indexer config ({name, kind, url, api_key, categories,
     book_categories}) for books or comics (`kind`)."""
     protocol = "torrent" if indexer.get("kind") == "torznab" else "usenet"
@@ -168,7 +181,12 @@ def check(indexer: dict, transport: httpx.BaseTransport | None = None) -> dict:
         "categories": _listed(caps, COMICS_CATEGORY, "comic"),
         "book_categories": _listed(caps, BOOKS_CATEGORY, "ebook"),
     }
-    search({**{k: v for k, v in about.items() if v}, **{k: v for k, v in indexer.items() if v}, "name": "It"}, "the", "comic" if about["categories"] else "book", transport)
+    search(
+        {**{k: v for k, v in about.items() if v}, **{k: v for k, v in indexer.items() if v}, "name": "It"},
+        "the",
+        "comic" if about["categories"] else "book",
+        transport,
+    )
     if not (about["categories"] or about["book_categories"]):
         about["message"] = "It lists neither comics nor books."
     return about

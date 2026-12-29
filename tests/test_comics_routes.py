@@ -22,7 +22,21 @@ class FakeProvider:
     name = "comicvine"
 
     def search_series(self, query):
-        return [{"provider": "comicvine", "provider_id": "49901", "name": "Saga", "start_year": 2012, "publisher": "Image", "volume": None, "description": "", "cover_url": None, "issue_count": 3, "cv_id": 49901, "metron_id": None}]
+        return [
+            {
+                "provider": "comicvine",
+                "provider_id": "49901",
+                "name": "Saga",
+                "start_year": 2012,
+                "publisher": "Image",
+                "volume": None,
+                "description": "",
+                "cover_url": None,
+                "issue_count": 3,
+                "cv_id": 49901,
+                "metron_id": None,
+            }
+        ]
 
     def get_series(self, provider_id):
         return self.search_series("")[0]
@@ -49,7 +63,9 @@ def provider(monkeypatch):
 def saga(app, comic_dir, admin_client, provider):
     from library.comics.series import refresh_series
 
-    response = admin_client.post("/comics/api/series", json={"provider": "comicvine", "provider_id": "49901", "monitor": "future"})
+    response = admin_client.post(
+        "/comics/api/series", json={"provider": "comicvine", "provider_id": "49901", "monitor": "future"}
+    )
     assert response.status_code == 201
     series = ComicSeries.query.one()
     # Following answers at once; the worker fetches the issues.
@@ -76,13 +92,20 @@ def test_every_page_renders(admin_client, saga, tmp_path, comic_dir):
         assert response.status_code == 200, path
     assert b"Saga" in admin_client.get("/comics/").data
     downloads = admin_client.get("/downloads").data.decode()
-    assert "Needs a series" not in downloads and 'id="settingsForm"' not in downloads and "Coming up" not in downloads and "Background jobs" not in downloads
+    assert (
+        "Needs a series" not in downloads
+        and 'id="settingsForm"' not in downloads
+        and "Coming up" not in downloads
+        and "Background jobs" not in downloads
+    )
 
 
 def test_empty_comics_page_says_what_to_do(admin_client, comic_dir):
     page = admin_client.get("/comics/").data.decode()
     # Getting is under the shelf's search now: the box is there even with nothing on the shelf.
-    assert "No series yet" in page and 'id="librarySearch"' in page and "attachShelfGet" in page and 'id="addFile"' in page
+    assert (
+        "No series yet" in page and 'id="librarySearch"' in page and "attachShelfGet" in page and 'id="addFile"' in page
+    )
     assert 'href="/downloads"' in page and 'href="/settings"' not in page and 'href="/get"' not in page
 
 
@@ -158,7 +181,11 @@ def test_get_search_marks_followed_series(admin_client, saga, monkeypatch):
 def test_get_search_without_a_comics_provider_still_finds_books(admin_client, comic_dir, monkeypatch):
     from library.books import openlibrary
 
-    monkeypatch.setattr(openlibrary, "search", lambda q: [{"ol_key": "/works/OL1W", "title": "Saga", "author": "Someone", "year": 2001, "cover_url": None}])
+    monkeypatch.setattr(
+        openlibrary,
+        "search",
+        lambda q: [{"ol_key": "/works/OL1W", "title": "Saga", "author": "Someone", "year": 2001, "cover_url": None}],
+    )
     books = admin_client.get("/api/get/search/books?q=saga").get_json()
     assert books["results"][0]["status"] is None and books["error"] is None
     monkeypatch.setattr(providers, "available", lambda: [])
@@ -166,10 +193,15 @@ def test_get_search_without_a_comics_provider_still_finds_books(admin_client, co
 
 
 def test_monitor_all_and_bulk(admin_client, saga):
-    assert admin_client.patch(f"/comics/api/series/{saga.id}", json={"monitor": "all"}).get_json() == {"monitor": "all", "wanted": 3}
+    assert admin_client.patch(f"/comics/api/series/{saga.id}", json={"monitor": "all"}).get_json() == {
+        "monitor": "all",
+        "wanted": 3,
+    }
     assert all(i.status == WANTED for i in saga.issues)
     ids = [i.id for i in saga.issues]
-    assert admin_client.post("/comics/api/issues/bulk", json={"ids": ids, "status": "skipped"}).get_json()["changed"] == 3
+    assert (
+        admin_client.post("/comics/api/issues/bulk", json={"ids": ids, "status": "skipped"}).get_json()["changed"] == 3
+    )
 
 
 def test_a_comic_no_series_knows_goes_into_a_new_local_one(admin_client, comic_dir):
@@ -215,10 +247,20 @@ def test_delete_file_is_admin_only(standard_client, comic_dir, tmp_path):
 
 def test_settings_say_what_each_service_has_brought(admin_client, comic_dir):
     arrived = {"indexer": "Northlight", "client": "sabnzbd", "status": DL_DONE}
-    db.session.add_all([Download(title="a", **arrived), Download(title="b", **arrived), Download(title="c", **{**arrived, "status": DL_FAILED})])
+    db.session.add_all(
+        [
+            Download(title="a", **arrived),
+            Download(title="b", **arrived),
+            Download(title="c", **{**arrived, "status": DL_FAILED}),
+        ]
+    )
     db.session.add(ComicSeries(provider="metron", provider_id="1", name="X"))
     db.session.commit()
-    assert admin_client.get("/api/settings").get_json()["tallies"] == {"found": {"Northlight": 2}, "fetched": {"sabnzbd": 2}, "series": {"metron": 1}}
+    assert admin_client.get("/api/settings").get_json()["tallies"] == {
+        "found": {"Northlight": 2},
+        "fetched": {"sabnzbd": 2},
+        "series": {"metron": 1},
+    }
 
 
 def test_settings_keep_masked_secrets(admin_client, comic_dir):
@@ -226,7 +268,9 @@ def test_settings_keep_masked_secrets(admin_client, comic_dir):
     shown = admin_client.get("/api/settings").get_json()
     shown["max_size_mb"] = 300
     shown["rejected_words"] = "c2c, preview"
-    shown["indexers"] = [{"name": "Geek", "url": "https://api.nzbgeek.info", "api_key": "secret-key-123", "kind": "newznab"}]
+    shown["indexers"] = [
+        {"name": "Geek", "url": "https://api.nzbgeek.info", "api_key": "secret-key-123", "kind": "newznab"}
+    ]
     saved = admin_client.put("/api/settings", json=shown).get_json()
     assert settings.get("comicvine_api_key") == "abcdef1234567890"
     assert settings.get("max_size_mb") == 300 and settings.get("rejected_words") == ["c2c", "preview"]
@@ -247,8 +291,13 @@ def test_search_without_indexers_says_so(admin_client, saga):
 
 def test_settings_tests_use_the_form_without_saving(admin_client, comic_dir):
     # A masked key on the form stands for the saved one.
-    settings.set_many({"sabnzbd": {"url": "", "api_key": "saved-key-1234", "category": "comics", "book_category": "books"}})
-    response = admin_client.post("/api/settings/test", json={"what": "sabnzbd", "values": {"url": "", "api_key": settings.masked("saved-key-1234")}})
+    settings.set_many(
+        {"sabnzbd": {"url": "", "api_key": "saved-key-1234", "category": "comics", "book_category": "books"}}
+    )
+    response = admin_client.post(
+        "/api/settings/test",
+        json={"what": "sabnzbd", "values": {"url": "", "api_key": settings.masked("saved-key-1234")}},
+    )
     assert response.status_code == 502 and "isn't set up" in response.get_json()["error"]
 
 
@@ -281,11 +330,17 @@ def test_readers_get_issue_covers_they_can_mark_read(standard_client, comic_dir,
     s, have, missing = _series_with_one_file(comic_dir, tmp_path)
     page = standard_client.get(f"/comics/series/{s.id}").data.decode()
     assert 'id="issueWall"' in page and "Up next" in page and ">Read #1<" in page
-    assert standard_client.put(f"/comics/api/issues/{have.id}/progress", json={"page": 3, "finished": True}).get_json()["finished"]
+    assert standard_client.put(f"/comics/api/issues/{have.id}/progress", json={"page": 3, "finished": True}).get_json()[
+        "finished"
+    ]
     page = standard_client.get(f"/comics/series/{s.id}").data.decode()
     # Read shows in the caption, as a book's progress does; nothing floats over the cover but ⋯.
-    assert "is-read" in page and "author\">Read</span>" in page and "cover-flag" not in page and "toggle-read" not in page
-    assert standard_client.put(f"/comics/api/issues/{have.id}/progress", json={"page": 0, "finished": False}).get_json() == {"page": 0, "finished": False}
+    assert (
+        "is-read" in page and 'author">Read</span>' in page and "cover-flag" not in page and "toggle-read" not in page
+    )
+    assert standard_client.put(
+        f"/comics/api/issues/{have.id}/progress", json={"page": 0, "finished": False}
+    ).get_json() == {"page": 0, "finished": False}
 
 
 def test_wanted_is_grouped_by_series(admin_client, saga):
@@ -332,7 +387,9 @@ def test_the_shelf_and_a_series_as_data(standard_client, comic_dir, tmp_path, st
     assert shelf[0]["state"] == "reading" and shelf[0]["line"] == "#1 · 50%" and shelf[0]["last_read"]
     data = standard_client.get(f"/comics/api/series/{s.id}/issues").get_json()
     assert data["series"]["name"].startswith("Saga") and data["up_next"] == have.id
-    assert [(i["number"], i["page"], i["has_file"]) for i in data["issues"]] == [("1", 1, True)], "missing issues are for admins"
+    assert [(i["number"], i["page"], i["has_file"]) for i in data["issues"]] == [("1", 1, True)], (
+        "missing issues are for admins"
+    )
     assert standard_client.get("/comics/api/series/9999/issues").status_code == 404
 
 
@@ -352,9 +409,17 @@ def test_follow_by_name_reads_the_issues_and_wants_none(admin_client, comic_dir,
 
 def test_follow_by_name_lists_the_choices_when_it_isnt_clear(admin_client, comic_dir, provider, monkeypatch):
     row = provider.search_series("")[0]
-    monkeypatch.setattr(provider, "search_series", lambda q: [row, {**row, "provider_id": "7", "publisher": "Panini"}, {**row, "name": "Saga of X"}])
+    monkeypatch.setattr(
+        provider,
+        "search_series",
+        lambda q: [row, {**row, "provider_id": "7", "publisher": "Panini"}, {**row, "name": "Saga of X"}],
+    )
     code, answer = _follow(admin_client, "Saga")
-    assert code == 404 and "Saga (2012), Image, 3 issues, id comicvine:49901; Saga (2012), Panini, 3 issues, id comicvine:7." in answer["error"]
+    assert (
+        code == 404
+        and "Saga (2012), Image, 3 issues, id comicvine:49901; Saga (2012), Panini, 3 issues, id comicvine:7."
+        in answer["error"]
+    )
     assert "Saga of X" not in answer["error"]
     assert "Saga of X" in _follow(admin_client, "Saga", year=1999)[1]["error"]
     monkeypatch.setattr(provider, "search_series", lambda q: [])

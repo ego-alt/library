@@ -18,10 +18,27 @@ from tests.conftest import make_cbz
 
 @pytest.fixture
 def series(app):
-    s = ComicSeries(provider="comicvine", provider_id="123", name="Saga", start_year=2012, publisher="Image", issue_count=66, monitor=MONITOR_FUTURE)
+    s = ComicSeries(
+        provider="comicvine",
+        provider_id="123",
+        name="Saga",
+        start_year=2012,
+        publisher="Image",
+        issue_count=66,
+        monitor=MONITOR_FUTURE,
+    )
     db.session.add(s)
     for n in (1, 2, 65, 66):
-        db.session.add(ComicIssue(series=s, provider_id=str(1000 + n), number=str(n), sort_number=n, cover_date=date(2012 + n // 10, 3, 1), status=SKIPPED))
+        db.session.add(
+            ComicIssue(
+                series=s,
+                provider_id=str(1000 + n),
+                number=str(n),
+                sort_number=n,
+                cover_date=date(2012 + n // 10, 3, 1),
+                status=SKIPPED,
+            )
+        )
     db.session.commit()
     return s
 
@@ -30,7 +47,14 @@ def test_write_cbz_orders_and_tags_then_pages_become_webp(app, tmp_path, series)
     src = make_cbz(tmp_path / "Saga 065 (2023) (Digital).cbz", pages=12)
     dest = tmp_path / "out.cbz"
     issue = series.issues[2]
-    pages = archive.write_cbz(str(src), str(dest), metadata=lambda n: (archive.comicinfo_xml(issue, series, n, src.name), archive.metroninfo_xml(issue, series, n, src.name)))
+    pages = archive.write_cbz(
+        str(src),
+        str(dest),
+        metadata=lambda n: (
+            archive.comicinfo_xml(issue, series, n, src.name),
+            archive.metroninfo_xml(issue, series, n, src.name),
+        ),
+    )
     assert pages == 12
     # Stored as they came (quick to add), then converted in the background.
     with zipfile.ZipFile(dest) as zf:
@@ -170,6 +194,8 @@ def test_the_worker_tries_an_unreadable_page_once(app, comic_dir, tmp_path, seri
     files.import_file(str(src), series.issues[0])
     tries = []
     convert = archive.convert_pages
-    monkeypatch.setattr(archive, "convert_pages", lambda path, pause=0.0: tries.append(path) or convert(path, pause=pause))
+    monkeypatch.setattr(
+        archive, "convert_pages", lambda path, pause=0.0: tries.append(path) or convert(path, pause=pause)
+    )
     assert files.convert_next() == files.convert_next() == (0, False)
     assert len(tries) == 1

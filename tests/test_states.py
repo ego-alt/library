@@ -22,4 +22,8 @@ def test_only_the_pipeline_changes_a_download():
 
 def test_only_downloads_models_changes_a_wanted_thing():
     # Reading progress (a bookmark's status) is its own thing.
-    assert [f"{p}:{n} {name}" for p, n, name in _writes() if name not in ("download", "bookmark") and p != "downloads/models.py"] == []
+    assert [
+        f"{p}:{n} {name}"
+        for p, n, name in _writes()
+        if name not in ("download", "bookmark") and p != "downloads/models.py"
+    ] == []

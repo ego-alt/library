@@ -19,7 +19,9 @@ _OF_N = re.compile(r"\(\s*of\s+\d+\s*\)", re.I)
 _VOLUME = re.compile(r"\b(?:v|vol\.?|volume)\s*(\d{1,4})\b", re.I)
 # An issue number: 1, 001, #1, 1.5, ½, -1, 1.MU, 1AU. Not a year.
 _NUMBER = re.compile(r"(?:^|\s)#?(-?\d{1,4}(?:\.\d{1,2})?|½|¼|¾)(?:\.?([A-Za-z]{1,3}))?(?=\s|$)")
-_TRADE_WORDS = re.compile(r"\b(tpb|trade paperback|hc|hardcover|omnibus|compendium|collection|graphic novel|gn)\b", re.I)
+_TRADE_WORDS = re.compile(
+    r"\b(tpb|trade paperback|hc|hardcover|omnibus|compendium|collection|graphic novel|gn)\b", re.I
+)
 _FRACTIONS = {"½": 0.5, "¼": 0.25, "¾": 0.75}
 
 
@@ -111,7 +113,9 @@ def parse(name: str) -> ParsedName:
     for i in range(len(words) - 1, 0, -1):
         if _YEAR.match(words[i]):
             continue
-        if _NUMBER.fullmatch(" " + words[i]) and any((j == 0 or not _YEAR.match(w)) and w not in "-#" for j, w in enumerate(words[:i])):
+        if _NUMBER.fullmatch(" " + words[i]) and any(
+            (j == 0 or not _YEAR.match(w)) and w not in "-#" for j, w in enumerate(words[:i])
+        ):
             number_at = i
             break
     if number_at is not None:

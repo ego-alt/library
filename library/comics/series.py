@@ -43,7 +43,11 @@ def _status_for_new_issue(series: ComicSeries, issue: ComicIssue, first_sync: bo
             return WANTED if released is None or released > date.today() else SKIPPED
         # A new issue showing up later is new, unless it's an old back issue
         # the provider just added.
-        return WANTED if released is None or released >= (series.added_at.date() if series.added_at else date.today()) else SKIPPED
+        return (
+            WANTED
+            if released is None or released >= (series.added_at.date() if series.added_at else date.today())
+            else SKIPPED
+        )
     return SKIPPED
 
 
@@ -84,7 +88,9 @@ def sync_issues(series: ComicSeries, rows: list[dict], first_sync: bool = False)
     return added
 
 
-def add_series(provider_name: str, provider_id: str, monitor: str = MONITOR_FUTURE, *, fetch_issues: bool = True) -> ComicSeries:
+def add_series(
+    provider_name: str, provider_id: str, monitor: str = MONITOR_FUTURE, *, fetch_issues: bool = True
+) -> ComicSeries:
     """Follow a series. If it's already followed, that series is returned.
     Without fetch_issues only the series is read now; its issues come with
     the worker's next refresh (refreshed_at stays empty until then)."""
@@ -113,7 +119,11 @@ def follow_named(wanted: str, year: int | None = None) -> tuple[ComicSeries | No
     if match := _PROVIDER_ID.fullmatch(wanted.strip().lower()):
         series = add_series(match[1], match[2], MONITOR_NONE)
     else:
-        followed = [s for s in ComicSeries.query.filter(ComicSeries.provider.in_(PROVIDERS)) if _fits(s.name, s.start_year, wanted, year)]
+        followed = [
+            s
+            for s in ComicSeries.query.filter(ComicSeries.provider.in_(PROVIDERS))
+            if _fits(s.name, s.start_year, wanted, year)
+        ]
         if len(followed) == 1:
             series = followed[0]
         else:
@@ -174,7 +184,9 @@ def local_series(name: str, year: int | None) -> ComicSeries:
     key = f"{names.normalize_series(name)}|{year or ''}"[:32]
     series = ComicSeries.query.filter_by(provider="local", provider_id=key).first()
     if series is None:
-        series = ComicSeries(provider="local", provider_id=key, name=name, start_year=year, monitor="none", refreshed_at=_utcnow())
+        series = ComicSeries(
+            provider="local", provider_id=key, name=name, start_year=year, monitor="none", refreshed_at=_utcnow()
+        )
         db.session.add(series)
         db.session.flush()
     return series

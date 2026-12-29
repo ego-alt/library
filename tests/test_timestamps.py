@@ -6,7 +6,9 @@ from library.models import db
 
 
 def test_every_timestamp_column_is_utc():
-    plain = [f"{t.name}.{c.name}" for t in db.metadata.tables.values() for c in t.columns if isinstance(c.type, DateTime)]
+    plain = [
+        f"{t.name}.{c.name}" for t in db.metadata.tables.values() for c in t.columns if isinstance(c.type, DateTime)
+    ]
     assert plain == []
 
 

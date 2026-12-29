@@ -130,7 +130,14 @@ class ComicVine:
         fields = "id,issue_number,name,cover_date,store_date,image,deck"
         issues, offset = [], 0
         while True:
-            data = self._get("issues/", filter=f"volume:{int(provider_id)}", field_list=fields, sort="cover_date:asc", offset=offset, limit=100)
+            data = self._get(
+                "issues/",
+                filter=f"volume:{int(provider_id)}",
+                field_list=fields,
+                sort="cover_date:asc",
+                offset=offset,
+                limit=100,
+            )
             for row in data.get("results", []):
                 image = row.get("image") or {}
                 issues.append({

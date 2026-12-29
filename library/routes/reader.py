@@ -46,7 +46,9 @@ def read_book(filename):
     """Render the in-browser epub reader."""
     book = get_readable_book(filename)
     # So the reader doesn't offer to mark a finished book finished again.
-    finished = current_user.is_authenticated and book_status(book.id, current_user.id) == BookProgressChoice.FINISHED.value
+    finished = (
+        current_user.is_authenticated and book_status(book.id, current_user.id) == BookProgressChoice.FINISHED.value
+    )
     # The version keys the browser's offline copy of the book, so it changes
     # whenever the EPUB is rewritten.
     return render_template(
@@ -273,8 +275,9 @@ def ask():
     if not llm_caller.enabled():
         return jsonify({"error": "AI help isn't set up on this library."}), 503
     history = data.get("history") if isinstance(data.get("history"), list) else []
-    pieces = llm_caller.stream(system=ASK_SYSTEM, messages=ask_messages(text, data.get("context", ""), history, question),
-                               timeout=ASK_TIMEOUT)
+    pieces = llm_caller.stream(
+        system=ASK_SYSTEM, messages=ask_messages(text, data.get("context", ""), history, question), timeout=ASK_TIMEOUT
+    )
     try:
         first = next(pieces, "")
     except llm_caller.LLMError as e:

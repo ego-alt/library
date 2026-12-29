@@ -153,7 +153,10 @@ def test_bookmark_post_keeps_finished_status(standard_client, book, standard_use
 
 def test_missing_book_page_is_html_for_chrome(client):
     """Chrome's Accept header ends with types at full weight that aren't HTML."""
-    chrome = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+    chrome = (
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,"
+        "application/signed-exchange;v=b3;q=0.7"
+    )
     r = client.get("/read/nope.epub", headers={"Accept": chrome})
     assert r.status_code == 404
     assert b"This book isn't in the library" in r.data

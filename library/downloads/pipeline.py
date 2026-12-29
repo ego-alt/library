@@ -71,7 +71,9 @@ def find_releases(kind: str, item, cache: dict | None = None) -> tuple[list[inde
     kind_handler = handler(kind)
     opts = settings.get_all()
     cache = cache if cache is not None else {}
-    blocked = {d.title for d in Download.query.filter(Download.status.in_(DL_BLOCKED)).filter_by(**{kind_handler.fk: item.id})}
+    blocked = {
+        d.title for d in Download.query.filter(Download.status.in_(DL_BLOCKED)).filter_by(**{kind_handler.fk: item.id})
+    }
     found, errors = [], []
     for indexer in opts["indexers"]:
         if not indexer.get("enabled", True) or not indexer.get("url"):
@@ -102,7 +104,15 @@ def find_releases(kind: str, item, cache: dict | None = None) -> tuple[list[inde
 
 def grab(kind: str, item, release: indexers.Release) -> Download:
     """Send a release to its download client."""
-    download = Download(kind=kind, title=release.title, indexer=release.indexer, protocol=release.protocol, url=release.url, size=release.size, **{handler(kind).fk: item.id})
+    download = Download(
+        kind=kind,
+        title=release.title,
+        indexer=release.indexer,
+        protocol=release.protocol,
+        url=release.url,
+        size=release.size,
+        **{handler(kind).fk: item.id},
+    )
     db.session.add(download)
     db.session.flush()
     try:
@@ -212,7 +222,11 @@ def finish(download: Download, path: str | None) -> None:
     download.path = path
     db.session.commit()
     if not path or not os.path.exists(path):
-        fail(download, f"The client says it's done, but {path or 'its folder'} isn't visible here. Check where finished downloads are, in Settings.")
+        fail(
+            download,
+            f"The client says it's done, but {path or 'its folder'} isn't visible here. "
+            "Check where finished downloads are, in Settings.",
+        )
         return
     # A torrent keeps seeding from its files, so they're copied, not moved.
     keep = download.protocol == "torrent"

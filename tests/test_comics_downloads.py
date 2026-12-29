@@ -27,12 +27,27 @@ from tests.conftest import make_cbz
 FEED = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
 <channel>
-  <item><title>Saga 066 (2024) (Digital) (Zone-Empire)</title><link>https://idx/getnzb/a?apikey=SECRET</link><pubDate>Wed, 16 Oct 2024 10:00:00 +0000</pubDate><enclosure url="https://idx/getnzb/a.nzb?apikey=SECRET" length="51000000" type="application/x-nzb"/><newznab:attr name="size" value="52000000"/></item>
-  <item><title>Saga 066 (2024) (c2c scan)</title><enclosure url="https://idx/b.nzb" length="40000000" type="application/x-nzb"/></item>
-  <item><title>Saga 065 (2023) (Digital)</title><enclosure url="https://idx/c.nzb" length="40000000" type="application/x-nzb"/></item>
-  <item><title>Saga Vol. 11 (2024) (TPB) (Digital)</title><enclosure url="https://idx/d.nzb" length="400000000" type="application/x-nzb"/></item>
-  <item><title>Saga 066 (2024) (webrip)</title><enclosure url="https://idx/e.nzb" length="45000000" type="application/x-nzb"/></item>
-  <item><title>Sagas of Old 066 (1999)</title><enclosure url="https://idx/f.nzb" length="45000000" type="application/x-nzb"/></item>
+  <item><title>Saga 066 (2024) (Digital) (Zone-Empire)</title>
+    <link>https://idx/getnzb/a?apikey=SECRET</link>
+    <pubDate>Wed, 16 Oct 2024 10:00:00 +0000</pubDate>
+    <enclosure url="https://idx/getnzb/a.nzb?apikey=SECRET" length="51000000" type="application/x-nzb"/>
+    <newznab:attr name="size" value="52000000"/>
+    </item>
+  <item><title>Saga 066 (2024) (c2c scan)</title>
+    <enclosure url="https://idx/b.nzb" length="40000000" type="application/x-nzb"/>
+    </item>
+  <item><title>Saga 065 (2023) (Digital)</title>
+    <enclosure url="https://idx/c.nzb" length="40000000" type="application/x-nzb"/>
+    </item>
+  <item><title>Saga Vol. 11 (2024) (TPB) (Digital)</title>
+    <enclosure url="https://idx/d.nzb" length="400000000" type="application/x-nzb"/>
+    </item>
+  <item><title>Saga 066 (2024) (webrip)</title>
+    <enclosure url="https://idx/e.nzb" length="45000000" type="application/x-nzb"/>
+    </item>
+  <item><title>Sagas of Old 066 (1999)</title>
+    <enclosure url="https://idx/f.nzb" length="45000000" type="application/x-nzb"/>
+    </item>
 </channel></rss>"""
 
 
@@ -66,7 +81,9 @@ def test_search_asks_for_comics():
         seen.update(parse_qs(request.url.query.decode()))
         return httpx.Response(200, text=FEED)
 
-    indexers.search({"name": "Geek", "url": "https://idx", "api_key": "k"}, "Saga", transport=httpx.MockTransport(handler))
+    indexers.search(
+        {"name": "Geek", "url": "https://idx", "api_key": "k"}, "Saga", transport=httpx.MockTransport(handler)
+    )
     assert seen["t"] == ["search"] and seen["cat"] == ["7030"] and seen["q"] == ["Saga"] and seen["apikey"] == ["k"]
 
 
@@ -105,8 +122,14 @@ def fake_client(monkeypatch):
     client = FakeClient()
     monkeypatch.setattr(clients, "client_for", lambda protocol, name=None: client)
     monkeypatch.setattr(clients, "can_download", lambda protocol: True)
-    monkeypatch.setattr(indexers, "search", lambda indexer, query, kind="comic", transport=None: indexers.parse_feed(FEED, indexer["name"], "usenet"))
-    settings.set_many({"indexers": [{"name": "Geek", "kind": "newznab", "url": "https://idx", "api_key": "k", "enabled": True}]})
+    monkeypatch.setattr(
+        indexers,
+        "search",
+        lambda indexer, query, kind="comic", transport=None: indexers.parse_feed(FEED, indexer["name"], "usenet"),
+    )
+    settings.set_many(
+        {"indexers": [{"name": "Geek", "kind": "newznab", "url": "https://idx", "api_key": "k", "enabled": True}]}
+    )
     return client
 
 
@@ -228,7 +251,10 @@ def test_a_downloading_issue_cant_be_wanted_again(app, admin_client, issue, fake
         r = admin_client.patch(f"/comics/api/issues/{issue.id}", json={"status": status})
         assert r.status_code == 409 and "downloading" in r.get_json()["error"]
     assert issue.status == SNATCHED
-    assert admin_client.post("/comics/api/issues/bulk", json={"ids": [issue.id], "status": SKIPPED}).get_json()["changed"] == 0
+    assert (
+        admin_client.post("/comics/api/issues/bulk", json={"ids": [issue.id], "status": SKIPPED}).get_json()["changed"]
+        == 0
+    )
     assert issue.status == SNATCHED
 
 
@@ -248,9 +274,20 @@ def test_sabnzbd_client(app):
             return httpx.Response(200, json={"status": True, "nzo_ids": ["SABnzbd_nzo_1"]})
         if q["mode"] == "queue":
             return httpx.Response(200, json={"queue": {"slots": []}})
-        return httpx.Response(200, json={"history": {"slots": [{"nzo_id": "SABnzbd_nzo_1", "status": "Completed", "storage": "/downloads/complete/Saga 066"}]}})
+        return httpx.Response(
+            200,
+            json={
+                "history": {
+                    "slots": [
+                        {"nzo_id": "SABnzbd_nzo_1", "status": "Completed", "storage": "/downloads/complete/Saga 066"}
+                    ]
+                }
+            },
+        )
 
-    sab = clients.SABnzbd({"url": "http://sab:8080", "api_key": "k", "category": "comics"}, transport=httpx.MockTransport(handler))
+    sab = clients.SABnzbd(
+        {"url": "http://sab:8080", "api_key": "k", "category": "comics"}, transport=httpx.MockTransport(handler)
+    )
     assert sab.add("https://idx/a.nzb", "Saga 066", 7) == "SABnzbd_nzo_1"
     assert calls[0]["cat"] == "comics" and calls[0]["nzbname"] == "Saga 066 [shelves-7]"
     state = sab.state("SABnzbd_nzo_1")
@@ -260,26 +297,49 @@ def test_sabnzbd_client(app):
 def test_finished_folders_as_this_app_sees_them(app, tmp_path):
     def handler(request):
         mode = request.url.params["mode"]
-        return httpx.Response(200, json={"version": "4.5", "categories": ["*", "comics", "novels"], "status": {"completedir": "/downloads/complete"}} if mode != "history" else {})
+        return httpx.Response(
+            200,
+            json={
+                "version": "4.5",
+                "categories": ["*", "comics", "novels"],
+                "status": {"completedir": "/downloads/complete"},
+            }
+            if mode != "history"
+            else {},
+        )
 
     def sab(**config):
-        return clients.SABnzbd({"url": "http://sab:8080", "api_key": "k", **config}, transport=httpx.MockTransport(handler))
+        return clients.SABnzbd(
+            {"url": "http://sab:8080", "api_key": "k", **config}, transport=httpx.MockTransport(handler)
+        )
 
     # The client's own word for its folder, unless Settings holds another.
     assert sab(folder="/data/done").seen_here("/downloads/complete/x") == "/data/done/x"
-    assert sab(folder="/data/done", remote_folder="/downloads").seen_here("/downloads/complete/x") == "/data/done/complete/x"
+    assert (
+        sab(folder="/data/done", remote_folder="/downloads").seen_here("/downloads/complete/x")
+        == "/data/done/complete/x"
+    )
     assert sab(folder="/data/done").seen_here("/downloadsother/x") == "/downloadsother/x"
     assert sab().seen_here("/downloads/complete/x") == "/downloads/complete/x"
 
     about = sab(folder=str(tmp_path)).check()
-    assert about["categories"] == ["comics", "novels"] and about["folder"] == "/downloads/complete" and "problem" not in about
+    assert (
+        about["categories"] == ["comics", "novels"]
+        and about["folder"] == "/downloads/complete"
+        and "problem" not in about
+    )
     assert sab(folder=str(tmp_path / "gone")).check()["problem"] == "Folder not found"
     # A folder that's here, but isn't where this client saves.
     assert sab(folder=str(tmp_path), remote_folder="/torrents").check()["problem"] == "Folder not found"
 
 
 def test_a_mapping_shared_by_both_clients_still_counts(app):
-    settings.set_many({"path_map": {"remote_path": "/downloads", "local_path": "/data/downloads"}, "sabnzbd": {"url": "http://sab:8080", "api_key": "k"}})
+    settings.set_many(
+        {
+            "path_map": {"remote_path": "/downloads", "local_path": "/data/downloads"},
+            "sabnzbd": {"url": "http://sab:8080", "api_key": "k"},
+        }
+    )
     assert settings.get("sabnzbd")["folder"] == "/data/downloads"
     assert clients.client_for("usenet").seen_here("/downloads/complete/x") == "/data/downloads/complete/x"
     settings.set_many({"sabnzbd": {"url": "http://sab:8080", "api_key": "k", "folder": "", "remote_folder": ""}})
@@ -287,7 +347,10 @@ def test_a_mapping_shared_by_both_clients_still_counts(app):
 
 
 def test_an_indexer_says_what_it_is(app):
-    caps = '<caps><server title="Northlight"/><categories><category id="7000" name="Books"><subcat id="7020" name="EBook"/><subcat id="107030" name="Comics"/></category></categories></caps>'
+    caps = (
+        '<caps><server title="Northlight"/><categories><category id="7000" name="Books">'
+        '<subcat id="7020" name="EBook"/><subcat id="107030" name="Comics"/></category></categories></caps>'
+    )
 
     def handler(request):
         if request.url.params["t"] == "caps":
@@ -305,7 +368,9 @@ def test_an_indexer_says_what_it_is(app):
 
 
 def _qbittorrent(handler):
-    return clients.QBittorrent({"url": "http://qb:8081", "username": "u", "password": "p"}, transport=httpx.MockTransport(handler))
+    return clients.QBittorrent(
+        {"url": "http://qb:8081", "username": "u", "password": "p"}, transport=httpx.MockTransport(handler)
+    )
 
 
 def test_qbittorrent_client(app):
@@ -317,7 +382,18 @@ def test_qbittorrent_client(app):
             assert b"tags=shelves-3" in request.content
             return httpx.Response(200, text="Ok.")
         if path.endswith("/torrents/info"):
-            return httpx.Response(200, json=[{"hash": "h", "name": "Saga 066", "progress": 1, "state": "stalledUP", "content_path": "/downloads/Saga 066.cbz"}])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "hash": "h",
+                        "name": "Saga 066",
+                        "progress": 1,
+                        "state": "stalledUP",
+                        "content_path": "/downloads/Saga 066.cbz",
+                    }
+                ],
+            )
         return httpx.Response(404)
 
     qb = _qbittorrent(handler)
@@ -351,9 +427,41 @@ def test_comicvine_provider():
     def handler(request):
         assert request.url.params["api_key"] == "key"
         if "/search/" in request.url.path:
-            return httpx.Response(200, json={"status_code": 1, "results": [{"id": 49901, "name": "Saga", "start_year": "2012", "publisher": {"name": "Image"}, "count_of_issues": 66, "image": {"medium_url": "https://cv/saga.jpg"}, "deck": "Space opera"}]})
+            return httpx.Response(
+                200,
+                json={
+                    "status_code": 1,
+                    "results": [
+                        {
+                            "id": 49901,
+                            "name": "Saga",
+                            "start_year": "2012",
+                            "publisher": {"name": "Image"},
+                            "count_of_issues": 66,
+                            "image": {"medium_url": "https://cv/saga.jpg"},
+                            "deck": "Space opera",
+                        }
+                    ],
+                },
+            )
         if "/issues/" in request.url.path:
-            return httpx.Response(200, json={"status_code": 1, "number_of_total_results": 1, "results": [{"id": 1, "issue_number": "1", "name": "Chapter One", "cover_date": "2012-03-01", "store_date": "2012-03-14", "image": {"medium_url": "https://cv/1.jpg"}}]})
+            return httpx.Response(
+                200,
+                json={
+                    "status_code": 1,
+                    "number_of_total_results": 1,
+                    "results": [
+                        {
+                            "id": 1,
+                            "issue_number": "1",
+                            "name": "Chapter One",
+                            "cover_date": "2012-03-01",
+                            "store_date": "2012-03-14",
+                            "image": {"medium_url": "https://cv/1.jpg"},
+                        }
+                    ],
+                },
+            )
         return httpx.Response(200, json={"status_code": 100, "error": "Invalid API Key"})
 
     cv = providers.ComicVine("key", transport=httpx.MockTransport(handler))
@@ -369,9 +477,17 @@ def test_comicvine_provider():
 def test_metron_provider_follows_pages():
     def handler(request):
         if request.url.path.endswith("/issue/") and "page" not in request.url.params:
-            return httpx.Response(200, json={"next": "https://metron.cloud/api/issue/?series_id=5&page=2", "results": [{"id": 1, "number": "1", "cover_date": "2020-01-01", "image": "https://m/1.jpg"}]})
+            return httpx.Response(
+                200,
+                json={
+                    "next": "https://metron.cloud/api/issue/?series_id=5&page=2",
+                    "results": [{"id": 1, "number": "1", "cover_date": "2020-01-01", "image": "https://m/1.jpg"}],
+                },
+            )
         if request.url.path.endswith("/issue/"):
-            return httpx.Response(200, json={"next": None, "results": [{"id": 2, "number": "2", "store_date": "2020-02-05"}]})
+            return httpx.Response(
+                200, json={"next": None, "results": [{"id": 2, "number": "2", "store_date": "2020-02-05"}]}
+            )
         return httpx.Response(401)
 
     metron = providers.Metron("u", "p", transport=httpx.MockTransport(handler))
@@ -382,7 +498,9 @@ def test_metron_provider_follows_pages():
 
 
 def test_settings_mask_secrets(app):
-    settings.set_many({"comicvine_api_key": "abcdef1234567890", "indexers": [{"name": "Geek", "api_key": "zzzzzzzz9999"}]})
+    settings.set_many(
+        {"comicvine_api_key": "abcdef1234567890", "indexers": [{"name": "Geek", "api_key": "zzzzzzzz9999"}]}
+    )
     shown = settings.for_browser()
     assert shown["comicvine_api_key"] == "••••••••7890"
     assert shown["indexers"][0]["api_key"].endswith("9999") and "zzzz" not in json.dumps(shown)
@@ -392,7 +510,14 @@ def test_settings_mask_secrets(app):
 def test_search_records_when_and_takes_the_longest_waiting_first(app, issue, fake_client, monkeypatch):
     from datetime import datetime, timedelta, timezone
 
-    other = ComicIssue(series=issue.series, number="67", sort_number=67, status=WANTED, cover_date=issue.cover_date, searched_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    other = ComicIssue(
+        series=issue.series,
+        number="67",
+        sort_number=67,
+        status=WANTED,
+        cover_date=issue.cover_date,
+        searched_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
     issue.searched_at = datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(days=1)
     db.session.add(other)
     db.session.commit()

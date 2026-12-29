@@ -288,7 +288,9 @@ def wanted_releases(kind, item_id):
         return jsonify({"error": "Add an indexer in Settings first."}), 400
     releases, errors = pipeline.find_releases(kind, item)
     token = secrets.token_urlsafe(12)
-    cache.set(f"releases:{token}", {"kind": kind, "item_id": item.id, "releases": [vars(r) for r in releases]}, timeout=1800)
+    cache.set(
+        f"releases:{token}", {"kind": kind, "item_id": item.id, "releases": [vars(r) for r in releases]}, timeout=1800
+    )
     return jsonify({"token": token, "releases": [r.public() for r in releases], "errors": errors})
 
 
@@ -318,7 +320,9 @@ def grab_wanted(kind, item_id):
 @json_admin_required
 def activity():
     active = Download.query.filter(Download.status.in_(DL_ACTIVE)).order_by(Download.created_at.desc()).all()
-    finished = Download.query.filter(~Download.status.in_(DL_ACTIVE)).order_by(Download.updated_at.desc()).limit(100).all()
+    finished = (
+        Download.query.filter(~Download.status.in_(DL_ACTIVE)).order_by(Download.updated_at.desc()).limit(100).all()
+    )
     # Failures that still need you: the last try for something still wanted.
     attention = [
         d for d in finished

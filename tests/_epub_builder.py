@@ -89,7 +89,10 @@ def build_epub3(
         </package>
     """)
 
-    nav = '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc">'
+    nav = (
+        '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
+        '<body><nav epub:type="toc">'
+    )
     nav += _render_nav_ol(nav_entries)
     nav += "</nav></body></html>"
 
@@ -159,7 +162,10 @@ def build_epub3_xhtml_cover_wrapper(
         </package>
     """)
 
-    nav = '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc">'
+    nav = (
+        '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
+        '<body><nav epub:type="toc">'
+    )
     nav += _render_nav_ol(nav_entries)
     nav += "</nav></body></html>"
 

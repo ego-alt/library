@@ -82,7 +82,9 @@ def import_epub(path: str, request: BookRequest | None, keep: bool = False):
     """Add an EPUB to the library, as the requested book when there is one."""
     if request is None:
         return add_epub(path, keep_source=keep)
-    book = add_epub(path, title=request.title, author=request.author, uploaded_by=request.requested_by, keep_source=keep)
+    book = add_epub(
+        path, title=request.title, author=request.author, uploaded_by=request.requested_by, keep_source=keep
+    )
     downloaded(request)
     request.book_id = book.id
     db.session.commit()

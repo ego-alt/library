@@ -173,7 +173,11 @@ def _add_cover_to_opf(opf, href: str) -> bytes:
         metadata.remove(meta)
     ids = {item.get("id") for item in manifest}
     item_id = next(i for i in ("cover-image", "cover-image-1", "cover-image-2", "library-cover") if i not in ids)
-    etree.SubElement(manifest, f"{{{ns}}}item", {"id": item_id, "href": href, "media-type": "image/jpeg", "properties": "cover-image"})
+    etree.SubElement(
+        manifest,
+        f"{{{ns}}}item",
+        {"id": item_id, "href": href, "media-type": "image/jpeg", "properties": "cover-image"},
+    )
     etree.SubElement(metadata, f"{{{ns}}}meta", {"name": "cover", "content": item_id})
     return etree.tostring(opf, xml_declaration=True, encoding="utf-8")
 
