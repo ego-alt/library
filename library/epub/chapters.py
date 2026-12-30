@@ -10,6 +10,25 @@ from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
+ACTIVE = (
+    "script", "iframe", "frame", "frameset", "object", "embed", "applet", "form", "base", "meta", "link",
+    "foreignobject", "set", "animate", "animatemotion", "animatetransform",
+)
+SCHEME = re.compile(r"^(javascript|vbscript|data:text/html)", re.I)
+
+
+def defang(soup) -> None:
+    """Strips what a book could run in the reader: active elements, event
+    handlers, srcdoc, and script links."""
+    for element in soup.find_all(lambda tag: tag.name.lower() in ACTIVE):
+        element.decompose()
+    for element in soup.find_all(True):
+        for attr, value in list(element.attrs.items()):
+            name = attr.lower()
+            text = "".join((value if isinstance(value, str) else " ".join(value)).split())
+            if name.startswith("on") or name == "srcdoc" or SCHEME.match(text):
+                del element[attr]
+
 
 def normalize_path(path):
     """Normalize image paths"""
@@ -114,6 +133,7 @@ def process_chapter_content(
     with zipfile.ZipFile(epub_path) as z:
         content = z.read(chapter_path).decode("utf-8")
         soup = BeautifulSoup(content, "html.parser")
+        defang(soup)
 
         title = get_chapter_title(None, soup)
 

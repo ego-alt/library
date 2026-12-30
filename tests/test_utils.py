@@ -381,6 +381,24 @@ def test_process_chapter_rewrites_image_to_asset_url(epub_path):
     assert 'loading="lazy"' in result["content"]
 
 
+def test_process_chapter_strips_what_a_book_could_run(epub_path):
+    body = (
+        '<p onclick="steal()">text</p><img src="x" onerror="steal()"/><script>steal()</script>'
+        '<iframe srcdoc="&lt;script&gt;steal()&lt;/script&gt;"></iframe><object data="x.swf"></object>'
+        '<form action="/deploy/apps"><button>go</button></form>'
+        '<svg><a xlink:href="java&#x09;script:steal()"><text>t</text></a><foreignObject>f</foreignObject>'
+        '<set attributeName="href" to="javascript:steal()"/></svg>'
+    )
+    path = epub_path(build_epub3(chapters=[("ch1.xhtml", body)]))
+    s = get_epub_structure(path)
+    chapter_path = next(c["path"] for c in s["chapters"] if c["path"].endswith("ch1.xhtml"))
+
+    content = process_chapter_content(path, chapter_path, s["images"], asset_url_prefix="/a/")["content"]
+    assert "text" in content and "<img" in content and "<svg" in content
+    for gone in ("steal", "<script", "<iframe", "<object", "<form", "foreignobject", "<set"):
+        assert gone not in content.lower()
+
+
 def test_process_chapter_rewrites_internal_links(epub_path):
     chapters = [
         ("ch1.xhtml", '<a href="ch2.xhtml#scene">go</a>'),
