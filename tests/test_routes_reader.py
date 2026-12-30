@@ -97,6 +97,12 @@ def test_book_asset_serves_cover_with_etag(client, book):
     assert r.headers.get("ETag")
 
 
+def test_book_asset_opened_on_its_own_is_sandboxed(client, book):
+    r = client.get(f"/book_asset/{book.filename}/OEBPS/cover.png")
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert r.headers["Content-Security-Policy"].startswith("sandbox;")
+
+
 def test_book_asset_returns_304_on_matching_etag(client, book):
     r1 = client.get(f"/book_asset/{book.filename}/OEBPS/cover.png")
     r2 = client.get(

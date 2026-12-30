@@ -58,10 +58,16 @@ def book_card(book: Book) -> dict:
     }
 
 
+SANDBOX = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+
+
 def versioned_response(data: bytes, mimetype: str, etag: str, *, public: bool = False):
-    """Something whose URL or ETag changes when it does, so browsers keep it for a year."""
+    """A file from a book or comic, whose URL or ETag changes when it does, so browsers
+    keep it for a year. Opened on its own, it runs in a sandbox, never as the app."""
     response = make_response(data)
     response.headers["Content-Type"] = mimetype
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = SANDBOX
     response.headers["Cache-Control"] = f"{'public' if public else 'private'}, max-age=31536000"
     response.set_etag(etag)
     return response
