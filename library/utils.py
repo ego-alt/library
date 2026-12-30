@@ -1,11 +1,20 @@
 """Small helpers shared across the library."""
 
 import os
+import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import uuid4
 
 NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
+
+UNPACKED_LIMIT = 2 * 1024**3
+
+
+def unpacks_too_big(zf: zipfile.ZipFile) -> bool:
+    """Whether an archive would unpack past UNPACKED_LIMIT, by the sizes it declares:
+    zipfile never reads a member past its declared size."""
+    return sum(info.file_size for info in zf.infolist()) > UNPACKED_LIMIT
 
 
 @contextmanager

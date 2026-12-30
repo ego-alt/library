@@ -4,6 +4,7 @@ BOOK_DIR, a Book row, the cover found inside the file, and the trash."""
 import os
 import re
 import shutil
+import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
@@ -16,6 +17,7 @@ from ..epub.cover import get_epub_cover_path
 from ..epub.package import extract_metadata
 from ..epub.structure import get_epub_structure
 from ..models import Book, _utcnow, book_tags, commit_or_rollback, db
+from ..utils import unpacks_too_big
 
 
 class NotABookError(Exception):
@@ -58,6 +60,13 @@ def has_toc(path: str, epub_book=None) -> bool:
 def read_epub(path: str, *, needs_toc: bool = True) -> dict:
     """Title, author and cover path from an EPUB, None where it has none;
     NotABookError if the reader can't open it."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            too_big = unpacks_too_big(z)
+    except (zipfile.BadZipFile, OSError) as e:
+        raise NotABookError("It isn't a readable EPUB.") from e
+    if too_big:
+        raise NotABookError("It unpacks to more than 2 GB.")
     try:
         epub_book = epub.read_epub(path, options={"ignore_ncx": True})
     except Exception as e:

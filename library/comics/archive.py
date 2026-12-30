@@ -19,7 +19,7 @@ from xml.etree import ElementTree as ET
 
 from PIL import Image
 
-from ..utils import replacing
+from ..utils import replacing, unpacks_too_big
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".avif", ".jxl")
 _MIMETYPES = {
@@ -92,6 +92,8 @@ def _unpack(src: str, dest: str) -> None:
     """Unpack any comic archive into `dest`."""
     if zipfile.is_zipfile(src):
         with zipfile.ZipFile(src) as zf:
+            if unpacks_too_big(zf):
+                raise ArchiveError(f"{os.path.basename(src)} unpacks to more than 2 GB.")
             for name in zf.namelist():
                 # Refuse paths that would land outside dest.
                 target = os.path.realpath(os.path.join(dest, name))

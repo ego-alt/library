@@ -461,3 +461,17 @@ def test_spine_chapter_sizes_matches_structure(tmp_path):
 ])
 def test_display_author(author, shown):
     assert display_author(author) == shown
+
+
+def test_an_archive_that_unpacks_past_the_limit_is_refused(epub_path, tmp_path, monkeypatch):
+    from library import utils
+    from library.books.files import NotABookError, read_epub
+    from library.comics.archive import ArchiveError, write_cbz
+
+    path = epub_path(build_epub3())
+    read_epub(path)
+    monkeypatch.setattr(utils, "UNPACKED_LIMIT", 10)
+    with pytest.raises(NotABookError, match="more than"):
+        read_epub(path)
+    with pytest.raises(ArchiveError, match="more than"):
+        write_cbz(path, str(tmp_path / "out.cbz"))
